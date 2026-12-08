@@ -3,13 +3,13 @@ import { detect } from '../src/index.js'
 import { detectors, detectorsById } from '../src/detectors/index.js'
 import type { Detector } from '../src/index.js'
 
-// SPEC §8/§9: the engine "done" bar. This gate is intentionally red until the
-// full v1 roster is implemented; it is what loop/check.sh enforces.
+// The acceptance bar for the engine: every required detector exists, finds its
+// positive fixtures and stays under the false-positive threshold on its negatives.
 
 const MIN_FIXTURES = 3
 const FP_RATE_THRESHOLD = 0.02
 
-// Critical detectors: on by default (SPEC §4). aws_secret_access_key only fires
+// Critical detectors: on by default. aws_secret_access_key only fires
 // when paired with an access key id, but its fixtures still encode that.
 const REQUIRED_CRITICAL = [
   'aws_access_key_id',
@@ -38,7 +38,7 @@ const REQUIRED_CRITICAL = [
   'stripe_webhook_secret',
 ]
 
-// Warning detectors: implemented but OFF by default (SPEC §9). JWT is a warning,
+// Warning detectors: implemented but off by default. JWT is a warning,
 // not a critical (too many public/expired sample tokens to call it a credential).
 const REQUIRED_WARNING = ['jwt', 'generic_high_entropy', 'internal_hostname', 'private_ip', 'email', 'credit_card', 'iban']
 

@@ -5,10 +5,10 @@ import { gzipSync, brotliCompressSync as brotli, deflateSync, constants } from '
 import { createProxyServer, decodeBody } from '../src/proxy.js'
 
 // The proxy's own pages (/__contextia, /stats, /events) are served on a loopback
-// port that any web page the user has open can reach. Measured before this law:
-// a page's text/plain POST put 99,999 fake "leaked" events into the stats, and
-// the stats and dashboard answered a request whose Host was another domain,
-// which is what DNS rebinding sends. A 400 KB gzip was expanded to 400 MB.
+// port that any web page the user has open can reach. Before these tests a page's
+// text/plain POST could fill the stats with fake events, the stats and dashboard
+// answered a request whose Host was another domain (DNS rebinding), and a small
+// gzip body was expanded without a limit.
 const open: Server[] = []
 afterEach(async () => {
   await Promise.all(open.splice(0).map((s) => new Promise<void>((r) => s.close(() => r()))))

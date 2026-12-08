@@ -15,8 +15,8 @@ const TEMPLATE = /\$\{|\{\{|%\(|#\{|%[sd]\b/
 const PATH = /^(?:~|\.{1,2})?(?:\/[\w.@-]{1,40})+\/?$|^[A-Za-z]:\\|^[\w.@-]+(?:\/[\w.@-]+){2,}\/?$/
 
 // A value that names what it is is an example or a reference: `password123`, `newtoken123`,
-// `V1SecretVolumeSource`, `OAUTH2-CLIENT-SECRET`, `oauth_token=...`. Measured on 413 MB of
-// third-party code, these were most of what was left after the other checks.
+// `V1SecretVolumeSource`, `OAUTH2-CLIENT-SECRET`, `oauth_token=...`. In third-party code these
+// are most of what is left after the other checks.
 // Also the leet spellings documentation and tests use (`P4ssword`, `p4ssw0rd`).
 const NAMES_ITSELF = /pass(?:word|wd)|p[a4@]ss?w[o0]r?d|secret|token|credential|api_?key|private_?key/i
 
@@ -38,8 +38,7 @@ const URL = /^[a-z][a-z0-9+.-]*:\/\//i
 // Secret material carries a digit, or is long base64 with its + / = characters. A value without
 // either is a word, an identifier or a sentence fragment (`required`, `SECRET_KEY_BASE`,
 // `?InterpolationInTemplate`); that costs a secret made only of letters and punctuation, the trade
-// env_secret makes too. Measured: requiring only "a digit or a symbol" let 30 strings of minified
-// code through on 413 MB of third-party code.
+// env_secret makes too. Requiring only "a digit or a symbol" lets minified code through.
 const SHAPE = /[0-9]/
 // 16 or more characters with the padding: a Kubernetes secret's `password: VHJhQjNkRTUheDk=`.
 const BASE64ISH = /^(?=.{16})[A-Za-z0-9+/]+={0,2}$/

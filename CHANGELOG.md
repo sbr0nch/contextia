@@ -2,9 +2,8 @@
 
 ## v2.3.0
 
-The first npm release since 2.0.3: 2.1.0 and 2.2.0 (their notes are in
-CHANGELOG.md) were prepared but never published to npm, so 2.3.0 contains them as well as the
-changes listed here.
+The first npm release since 2.0.3. 2.1.0 and 2.2.0 (notes below) were prepared but never
+published to npm, so 2.3.0 contains them as well as the changes listed here.
 
 **Licence**
 
@@ -262,8 +261,7 @@ Contains everything in v2.1.0 below and the changes after it. The `v2.1.0` tag a
 exist, but 2.1.0 was never published to npm (the last npm version before this one is 2.0.3) and the
 version fields in that tag still said 2.0.4. 2.2.0 was not published either: it ships inside 2.3.0. The
 changes after 2.1.0 were found the same way: by running each surface as a user does, in real
-browsers and on Windows and macOS, and by looking at the pictures. Every fix has a test that
-fails without it; the measurements are in `docs/COVERAGE.md`.
+browsers and on Windows and macOS. Every fix has a test that fails without it.
 
 **Proxy**
 
@@ -274,7 +272,7 @@ fails without it; the measurements are in `docs/COVERAGE.md`.
   object key was never read; keys are scanned, blocked and redacted. A key that appears twice hides
   nothing: `JSON.parse` keeps the last value and another parser the first, so every occurrence
   is scanned (and redacted), in every mode. A first version of this refused such a body in Block
-  mode but forwarded it unscanned in Redact and Warn; an independent review caught it.
+  mode but forwarded it unscanned in Redact and Warn.
 - A 300 MB body took the proxy to 1,268 MB: it was read whole, with no limit. A body over 64 MB is
   answered 413 without being forwarded (peak memory for the same 300 MB: 130 MB), and the scan cap
   goes from 5 MB to 32 MB, so a 6 MB image request is no longer refused in Block mode. Decompression
@@ -291,7 +289,7 @@ fails without it; the measurements are in `docs/COVERAGE.md`.
 **Engine**
 
 - `env_secret` took seconds on keyword-dense text with no `=` (`AUTHAUTH...`: 3.3 s at 80 KB, quadratic):
-  the name around the keyword is now bounded to 64 characters. Found by the same review.
+  the name around the keyword is now bounded to 64 characters.
 - `env_secret` only saw an assignment at the start of a line, so `OPENAI_API_KEY=sk-... python app.py`,
   `docker run -e DB_PASSWORD=...` and a secret in a sentence went unseen (found by wrapping every
   detector's fixtures in 15 real contexts: 32 of 3,015 failed, all this one). An UPPER_CASE
@@ -314,7 +312,7 @@ fails without it; the measurements are in `docs/COVERAGE.md`.
 **Browser extension**
 
 - A send from a form that holds several editors (a system prompt and a message box) was judged on
-  the first editor only. It now judges every editor in the form. Found by the same review.
+  the first editor only. It now judges every editor in the form.
 - With two editors on the page (the composer, and the box that opens to edit a sent message)
   a send was judged on the first one: a secret in the edit box went through in Block mode, and
   a clean edit box was stopped for a secret sitting in the other. The editor is now taken from
@@ -353,7 +351,7 @@ wide instead of 300.
 
 Found by running every surface the way a user does, with planted secrets and hostile
 input, and by comparing with a second tool. Every fix has a test that fails without it.
-The measurements are in `docs/COVERAGE.md`; `node scripts/benchmarks.mjs` reproduces them.
+`node scripts/benchmarks.mjs` reproduces the timings.
 
 **Proxy**
 

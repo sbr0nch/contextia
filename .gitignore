@@ -1,13 +1,3 @@
-# --- Local build scaffolding: NEVER commit (see CLAUDE.md) ---
-CLAUDE.md
-SPEC.md
-SPEC.*.md
-PROMPT.md
-PROMPT.*.md
-/loop/
-/.claude/
-/.ralph/
-
 # Dependencies
 node_modules/
 

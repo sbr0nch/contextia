@@ -77,7 +77,7 @@ protection officer. The facts they will ask for:
   fixtures that must and must not match.
 - Mutation testing (do the tests notice when the code is changed?): weekly in CI, with a floor per
   module, from 80% for the proxy to 95% for the extension's storage and gate
-  (`scripts/mutation.mjs`, [docs/COVERAGE.md](COVERAGE.md)).
+  (`scripts/mutation.mjs`, [docs/TESTING.md](TESTING.md)).
 - False alarms: the detectors added in 2.3.0 were measured on about 400 MB of third-party code,
   finding by finding against the previous build ([CHANGELOG.md](../CHANGELOG.md)).
 - The full suite runs on Linux and Windows with Node 20 and 22 on every change, macOS weekly; the

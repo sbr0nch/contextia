@@ -65,13 +65,12 @@ function holdsSecret(name: string, value: string): boolean {
   return isSecretValue(value, min) && !(min > 8 && isKeyboardMash(value))
 }
 
-// Every name ASSIGN reads holds one of these words, so every match starts at most 52 characters
-// before one (a quote, a 40-character prefix, `encryption_` before `key`) and ends at most 371
-// after it (the rest of the name, the separator, a quoted 256-character value). Only the text from
-// BEFORE characters before a word to AFTER after it is given to ASSIGN: most text holds none of
-// the words, a minified bundle holds them in a few places, and ASSIGN tries every word it is
-// given. No match can start in the first 12 characters of a span, so the lookbehind, which cannot
-// see before the span, decides nothing there.
+// Every name ASSIGN reads holds one of these words, and a match reaches at most 52 characters
+// before its word (a quote and a 40-character prefix) and 371 after it (the rest of the name, the
+// separator and a quoted 256-character value). So ASSIGN only sees the text around each word,
+// BEFORE characters before it and AFTER after it: most text holds none of the words, and a
+// minified bundle holds them in a few places. No match can start in the first 12 characters of a
+// span, so the lookbehind, which cannot see before the span, decides nothing there.
 const KEYWORD_HIT = /pass|pwd|secret|token|key|credential|salt/gi
 const BEFORE = 64
 const AFTER = 400

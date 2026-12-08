@@ -6,10 +6,9 @@ import { detectors, detectorsById } from '../src/detectors/index.js'
 import { luhn, shannon } from '../src/detectors/_util.js'
 import type { Finding } from '../src/index.js'
 
-// Laws added after mutation testing the engine core: 191 small rewrites of
-// detect, redact, custom and the shared helpers (a < turned into <=, a - into a +)
-// and 36 of them went unnoticed, with 100% line coverage. Each test below pins
-// the behaviour one of those survivors was free to change.
+// Added after mutation testing the engine core: with 100% line coverage, some
+// small changes to detect, redact, custom and the shared helpers (a < turned into
+// <=, a - into a +) still went unnoticed. Each test below pins one of them.
 
 const KEY = 'AKIAIOSFODNN7EXAMPLE'
 const pad = (n: number): string => 'x '.repeat(Math.ceil(n / 2)).slice(0, n)
