@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
 // The engine must be inert: no network, no remote loading, no ambient browser
-// globals. This guards the SPEC privacy invariant at the source level.
+// globals. This checks the privacy promise at the source level.
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
 
 const FORBIDDEN: Array<[RegExp, string]> = [

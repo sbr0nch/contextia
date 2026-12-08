@@ -169,6 +169,8 @@ npm install
 npm run verify   # typecheck + tests (100% engine coverage) + acceptance + build
 ```
 
+The other test commands, and what each one covers: [`docs/TESTING.md`](./docs/TESTING.md).
+
 ## License
 
 [Apache-2.0](./LICENSE), from 2.3.0; earlier versions were released under MIT and stay under it.

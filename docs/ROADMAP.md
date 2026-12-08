@@ -1,46 +1,32 @@
 # Roadmap
 
-Tracked next steps for Contextia. Not commitments, just a working list.
+What is planned next, roughly in order. Nothing here has a date.
 
-## Detection research (DLP / text scanning)
-- [ ] Survey how secrets/PII are detected in text by researchers and by
-      competitors, and adopt what proves effective or promising:
-  - academic and open-source approaches (entropy/statistics, ML/NER,
-      context-aware rules, candidate **validation/verification** to cut false
-      positives);
-  - how DLP tools and secret scanners (gitleaks, detect-secrets, TruffleHog,
-      cloud DLP, etc.) detect and rank findings;
-  - record every adopted source with its **license** in `NOTICE`.
-- [ ] Turn the strongest findings into new detectors or a smarter ranking layer,
-      keeping the engine dependency-light and the false-positive rate low.
+## Getting it to people
 
-## More browsers / stores
-- [ ] Package and publish the extension for **Firefox (AMO)** and **Microsoft
-      Edge Add-ons**, and other Chromium stores where it makes sense, from the
-      same codebase (MV3; add a small browser-compat shim if needed).
+- Publish 2.3.0 on npm and in the Chrome, Firefox and Edge stores.
 
-## More surfaces (same environment-agnostic engine, no rewrite)
-- [ ] **CLI** (`packages/cli`): scan stdin/files, print or redact findings, for
-      pre-commit hooks, CI, and manual use. Low effort; engine is ready.
-- [ ] **SDK**: publish `@sbr0nch/contextia-engine` to npm for third parties to embed.
-- [ ] **Local proxy** for terminal AI agents: a local server the tool points its
-      `ANTHROPIC_BASE_URL`/`OPENAI_BASE_URL` at; scans/redacts/blocks the request
-      body before it leaves. One component covers any terminal/agent. Medium effort.
-- [ ] **Mobile** (future, native): the engine is pure JS (runs in React
-      Native/WebView); the surface is a custom keyboard (IME) / share-sheet on
-      Android & iOS, plus possibly the Firefox build on Android Firefox.
+## Extension
 
-## Detector maintenance: automate, don't hand-curate forever
-- [ ] **Rule generator**: convert a permissively-licensed upstream ruleset
-      (e.g. gitleaks rules, MIT; verify license of any source) into our `Detector`
-      format at build time, so we sync hundreds of patterns instead of writing each.
-- [ ] **Automated FP gate**: run generated rules against the negative corpus and
-      keep only those under the false-positive threshold; the hand-curated set
-      stays for the highest-value, lowest-FP detectors.
-- [ ] Lean on the generic entropy + context heuristics for the unknown long tail.
+- Check text files that are attached or dropped into a chat. Today only what is typed or pasted
+  is checked.
+- Safari.
 
-## Further out
-- [ ] Verified detection (offline-safe live-credential checks) where possible.
-- [ ] Managed tier: central policy, team audit, alerts; open-core (see SPEC §10).
-      This is the desktop/managed piece that connects to SentriKat.
-- [ ] Support more AI chat composers beyond ChatGPT and Claude.
+## Agents and editors
+
+- Restore `--reversible` values while a response streams, instead of holding it until it ends.
+- Chats built into editors (Cursor, Copilot Chat in VS Code and JetBrains), which do not go
+  through a proxy the user can set.
+
+## Detection
+
+- An optional check of whether a key found is still live, off by default because it means a
+  network request to the provider.
+- Keep measuring false alarms on third-party code before each new detector ships, and publish
+  the numbers with the release.
+
+## Teams
+
+- One place to set the policy for every install and to see the counts they export. Today each
+  browser reads the policy from its own managed storage, and the CLI writes counts to a local
+  file a SIEM can collect.

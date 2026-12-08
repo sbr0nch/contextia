@@ -1,14 +1,13 @@
 # Releasing
 
-Contextia ships to six places from one repository. They drift the moment they
+Contextia ships to seven places from one repository. They drift the moment they
 carry different numbers, so they do not: **every surface ships the same version,
 every time**, even the ones that did not change. Republishing an unchanged
-package costs nothing. Guessing which of six numbers is current costs an evening.
+package costs nothing. Guessing which of seven numbers is current costs an evening.
 
 Run `npm run preflight` before anything else. It refuses to pass on a version
-mismatch, on `innerHTML` in a built bundle (store validators reject it), or on
-an em dash anywhere in tracked files, and it prints the checklist below filled
-in with the version it found.
+mismatch or on `innerHTML` in a built bundle (store validators reject it), and
+it prints the checklist below filled in with the version it found.
 
 ## The seven channels
 

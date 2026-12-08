@@ -7,10 +7,9 @@ import { detect } from '../src/detect.js'
 // proxy's event loop and in the hook that blocks a prompt, so one regex that is
 // quadratic on some shape freezes all of them.
 //
-// Measured before this law existed: 80 KB of "1-1-1-" or "a.a.a." took 6 s in
-// `email` and `internal_hostname`, 3.6 s in `db_connection_string`, and 1 MB of
-// repeated PEM headers took `private_key` 11.8 s. The old perf test tried one
-// header and 200 KB of "A", neither of which reaches any of them.
+// Before this test, 80 KB of "1-1-1-" or "a.a.a." took seconds in `email` and
+// `internal_hostname`, and 1 MB of repeated PEM headers took longer in
+// `private_key`. A single header or a long run of "A" reaches none of them.
 //
 // The check is the growth rate, not a millisecond figure, so it holds on a slow
 // CI machine: doubling the input must not much more than double the time.
@@ -65,8 +64,8 @@ const SMALL = 40_000
 const LARGE = 160_000 // 4x
 
 // Each detector is timed on 28 shapes at two sizes, three times each: seconds on a busy
-// runner. The default 5 s timeout failed `internal_hostname` on a loaded GitHub runner
-// (5.5 s) while the growth law itself held. The law is the ratio, not the wall clock.
+// runner, so the timeout is generous: what the test checks is how the time grows with
+// the input, not the time itself.
 const SLOW = 120_000
 
 describe('no detector is superlinear on hostile input', () => {

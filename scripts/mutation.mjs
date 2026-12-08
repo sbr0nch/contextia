@@ -9,9 +9,8 @@
 // TypeScript 5 and the unit tests only (the process-level tests do not count here).
 //
 // A module that falls below its floor fails the run. The floors sit a little under what was
-// measured, so a change that makes the tests blind to a kind of rewrite shows up; the
-// surviving rewrites that remain are listed in docs/COVERAGE.md as equivalent (changing
-// nothing a caller can see) or as not yet covered.
+// measured, so a change that makes the tests blind to a kind of rewrite shows up. Most of
+// the rewrites that survive change nothing a caller can see; MUTATE_SHOW=1 lists them.
 
 import { mkdtempSync, cpSync, writeFileSync, rmSync, existsSync, symlinkSync, readFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -20,9 +20,9 @@ import {
 } from '../src/proxy.js'
 import { lineCol, maskValue, configFor as cliConfigFor } from '../src/core.js'
 
-// Laws added after mutation testing proxy.ts and core.ts: the unit suite scored
-// 61% on proxy.ts, so most small rewrites of its validation, header and
-// decoding rules went unnoticed. Each group pins a rule that was free to change.
+// Added after mutation testing proxy.ts and core.ts showed that small changes to
+// the validation, header and decoding rules went unnoticed. Each group pins one
+// of those rules.
 
 const SECRET = 'AKIAIOSFODNN7EXAMPLE'
 const ev = (over: Record<string, unknown> = {}) => ({ ts: 't', site: 's', detector: 'd', action: 'warn', count: 1, ...over })
