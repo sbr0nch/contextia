@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "properties": {
+    "mode": {
+      "title": "Protection mode",
+      "description": "warn: flag and let the person decide; auto-redact: redact before sending; block: stop sending until resolved; off: do nothing.",
+      "type": "string",
+      "enum": ["warn", "auto-redact", "block", "off"]
+    },
+    "enabledDetectors": {
+      "title": "Detectors to run",
+      "description": "The exact detector ids to run (contextia list prints them). Unset: the defaults.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "personalData": {
+      "title": "Personal data",
+      "description": "true: also flag email addresses, phone numbers, IBANs, card numbers, identity and tax numbers. false: never flag them.",
+      "type": "boolean"
+    },
+    "severityOverrides": {
+      "title": "Severity overrides",
+      "description": "Detector id to critical or warning.",
+      "type": "object",
+      "additionalProperties": { "type": "string", "enum": ["critical", "warning"] }
+    },
+    "allowlist": {
+      "title": "Never flag",
+      "description": "Values and regular expressions that are never flagged, for everyone. Added to each person's own list.",
+      "type": "object",
+      "properties": {
+        "values": { "type": "array", "items": { "type": "string" } },
+        "patterns": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "redactlist": {
+      "title": "Always redact",
+      "description": "Values and regular expressions that are always flagged and redacted: customer names, project code names, internal hosts.",
+      "type": "object",
+      "properties": {
+        "values": { "type": "array", "items": { "type": "string" } },
+        "patterns": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "userAllowlist": {
+      "title": "Let people allow a finding",
+      "description": "false: no Allow buttons, and each person's own allow list is ignored.",
+      "type": "boolean"
+    },
+    "signature": {
+      "title": "Redacted-by note",
+      "description": "Add a one-line note to redacted messages.",
+      "type": "boolean"
+    },
+    "localStatsUrl": {
+      "title": "Local dashboard",
+      "description": "A loopback URL (127.0.0.1 or localhost) that receives catch counts, never the secret. Any other address is ignored.",
+      "type": "string"
+    },
+    "extraSites": {
+      "title": "More sites to watch",
+      "description": "Host names such as chat.example.com or m365.cloud.microsoft. The person allows them with one click in the extension's options.",
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

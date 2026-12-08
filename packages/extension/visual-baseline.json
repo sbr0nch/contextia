@@ -1,0 +1,20 @@
+{
+  "popup-empty-360": "c090828080000000",
+  "popup-with-activity-360": "c0a882c81ca00000",
+  "popup-storage-error-360": "9884800000000000",
+  "options-default-390": "c0c4d28e8c4202c6",
+  "options-default-768": "82c2828686868698",
+  "options-default-1280": "e0e0c4ccececccc8",
+  "options-detector-search-768": "82c2828686868698",
+  "options-storage-error-768": "8880000000000000",
+  "chat-clean-390": "c00100000000000e",
+  "chat-secrets-found-390": "c03100000000000e",
+  "chat-secrets-panel-open-390": "c0700000c0a2c2de",
+  "chat-send-blocked-390": "c03100000000c0ce",
+  "chat-too-long-390": "c00300000000000e",
+  "chat-clean-1280": "4040400000000001",
+  "chat-secrets-found-1280": "4840400000000003",
+  "chat-secrets-panel-open-1280": "4040400006070707",
+  "chat-send-blocked-1280": "4040400000003033",
+  "chat-too-long-1280": "4040400000000003"
+}

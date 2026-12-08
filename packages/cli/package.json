@@ -1,0 +1,44 @@
+{
+  "name": "@sbr0nch/contextia",
+  "version": "2.3.0",
+  "description": "Contextia secret detection for the terminal.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "contextia": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build",
+    "test:proxy": "node build.mjs && node proxy-resilience.mjs && node process-faults.mjs && node proxy-load.mjs"
+  },
+  "devDependencies": {
+    "@sbr0nch/contextia-engine": "*",
+    "@types/node": "^26.2.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  },
+  "keywords": [
+    "secrets",
+    "dlp",
+    "ai",
+    "security",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sbr0nch/contextia.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/sbr0nch/contextia/tree/main/packages/cli#readme",
+  "publishConfig": {
+    "access": "public"
+  }
+}

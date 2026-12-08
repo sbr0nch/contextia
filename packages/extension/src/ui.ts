@@ -1,0 +1,412 @@
+import type { Finding } from '@sbr0nch/contextia-engine'
+import type { Composer } from './composer.js'
+import type { Mode } from './storage.js'
+import { mask } from './mask.js'
+import { markNode } from './brand.js'
+import { alignSpan } from './align.js'
+
+export interface UIHandlers {
+  onRedactAll: () => void
+  onRedactOne: (finding: Finding) => void
+  onAllowOnce: (finding: Finding) => void
+  onAllowAll: (findings: Finding[]) => void
+  onAllowPattern: (finding: Finding) => void
+  /** False when an administrator's policy takes the allow buttons away. */
+  canAllow?: () => boolean
+}
+
+// Brand palette (contextia.dev, "Dossier"): ink on white paper, acid for "found",
+// vermilion only for "blocked" / critical, evergreen for "clean". See DESIGN.md in the
+// website repo. System fonts only: the extension loads nothing from the network.
+const INK = '#111111'
+const INK3 = '#5E5E57'
+const PAPER = '#FFFFFF'
+const RULE = '#D3D3CC'
+const ACID = '#D9F24A'
+const VERM = '#C2371A'
+const EVER = '#13463A'
+const FONT = `ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`
+const MONO = `ui-monospace, 'SF Mono', Menlo, Consolas, monospace`
+const EASE = 'cubic-bezier(.2,.8,.2,1)'
+
+const STYLE = `
+:host { all: initial; }
+
+/* The sheet every floating panel is printed on. Opaque white with an ink border, so it
+   reads the same on a light page and on a dark one. */
+.glass {
+  background: ${PAPER};
+  border: 2px solid ${INK};
+  border-radius: 2px;
+}
+
+.cx-indicator {
+  position: fixed; right: 14px; bottom: 14px; z-index: 2147483646;
+  display: flex; align-items: center; gap: 6px;
+  font: 700 11px/1 ${FONT}; letter-spacing: .01em;
+  padding: 6px 9px; cursor: pointer; user-select: none;
+  color: ${INK}; transition: background .14s ${EASE}, color .14s ${EASE};
+}
+.cx-indicator:hover { background: #F7F7F4; }
+.cx-indicator.cx-alert { background: ${ACID}; color: ${INK}; }
+.cx-indicator.cx-blocked { background: ${VERM}; color: ${PAPER}; }
+.cx-indicator:focus-visible { outline: 2px solid ${ACID}; outline-offset: 2px; }
+.cx-mark { width: 15px; height: 15px; display: inline-flex; color: ${EVER}; }
+.cx-mark svg { width: 100%; height: 100%; display: block; }
+.cx-indicator.cx-alert .cx-mark { color: ${INK}; }
+.cx-indicator.cx-blocked .cx-mark { color: ${PAPER}; }
+.cx-count { font: 700 11px/1 ${MONO}; font-variant-numeric: tabular-nums; }
+
+/* clean-state card shown when the composer has no findings */
+.cx-empty { padding: 14px; display: flex; align-items: center; gap: 11px; }
+.cx-emark { width: 22px; height: 22px; flex: 0 0 auto; display: inline-flex; color: ${EVER}; }
+.cx-emark svg { width: 100%; height: 100%; }
+.cx-empty-t { font-weight: 700; color: ${INK}; font-size: 12px; }
+.cx-empty-s { font-size: 11px; color: ${INK3}; margin-top: 2px; }
+
+/* open/close for the floating panels: a short fade, no bounce */
+.cx-pop, .cx-tip, .cx-banner {
+  opacity: 0; pointer-events: none;
+  transition: opacity .14s ${EASE}, transform .14s ${EASE};
+}
+.cx-pop.cx-on, .cx-tip.cx-on, .cx-banner.cx-on { opacity: 1; pointer-events: auto; }
+
+.cx-pop {
+  position: fixed; right: 14px; bottom: 52px; z-index: 2147483647;
+  width: 320px; max-width: calc(100vw - 24px); max-height: 52vh; overflow: auto; color-scheme: light; scrollbar-color: ${INK3} transparent; color: ${INK};
+  font: 12px/1.45 ${FONT};
+  transform-origin: bottom right; transform: translateY(6px);
+}
+.cx-pop.cx-on { transform: none; }
+.cx-head { padding: 9px 9px 9px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; background: ${INK}; color: ${PAPER}; }
+.cx-title { font: 700 11px/1.2 ${MONO}; letter-spacing: .06em; text-transform: uppercase; min-width: 0; }
+.cx-go, .cx-ghost, .cx-mini { white-space: nowrap; font-family: ${FONT}; }
+.cx-go { background: ${ACID}; color: ${INK}; border: 0; border-radius: 0; padding: 6px 10px; font-weight: 700; cursor: pointer; font-size: 11px; transition: background .14s ${EASE}; }
+.cx-go:hover { background: ${PAPER}; }
+.cx-head .cx-ghost { background: transparent; color: ${PAPER}; border-color: #5E5E57; }
+.cx-head .cx-ghost:hover { border-color: ${PAPER}; background: transparent; color: ${PAPER}; }
+.cx-row { padding: 11px 12px; }
+.cx-row + .cx-row { border-top: 1px solid ${RULE}; }
+.cx-row-top { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.cx-row-label { display:flex; align-items:center; gap:7px; min-width:0; }
+.cx-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight: 700; }
+.cx-prev { color:${INK3}; font:11px/1.4 ${MONO}; margin-top:4px; }
+.cx-sev { width:7px; height:7px; flex:0 0 auto; box-sizing: border-box; }
+.cx-sev.critical { background:${VERM}; } .cx-sev.warning { border: 1.5px solid ${INK3}; }
+.cx-row-act { margin-top:8px; display:flex; gap:6px; }
+.cx-ghost { background: ${PAPER}; color:${INK}; border:1px solid ${INK}; border-radius:0; padding:4px 9px; font-size:11px; cursor:pointer; transition: background .14s ${EASE}; }
+.cx-ghost:hover { background:${ACID}; }
+.cx-mini { background:${INK}; color:${PAPER}; border:0; border-radius:0; padding:5px 10px; font-size:11px; font-weight:700; cursor:pointer; transition: background .14s ${EASE}, color .14s ${EASE}; }
+.cx-mini:hover { background:${ACID}; color:${INK}; }
+
+/* What was found, marked like a highlighter pen. Translucent, because this layer sits on
+   top of the page's own text and must not hide it. Critical gets a vermilion rule under it. */
+.cx-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 2147483645; }
+.cx-hl { position: fixed; pointer-events: none; border-radius: 0; border-bottom: 2px solid ${VERM}; background: ${ACID}66; transition: background .12s ${EASE}; }
+.cx-hl.warning { border-bottom-color: ${INK3}; background: ${ACID}40; }
+.cx-hit { position: fixed; pointer-events: auto; cursor: help; background: transparent; }
+
+.cx-tip {
+  position: fixed; z-index: 2147483647; max-width: 250px; color:${INK};
+  padding: 9px 11px; font: 11px/1.45 ${FONT};
+  transform: translateY(2px);
+}
+.cx-tip.cx-on { transform: none; }
+.cx-tip-label { display:flex; align-items:center; gap:7px; font-weight:700; }
+.cx-tip-prev { color:${INK3}; font:11px/1.4 ${MONO}; margin:6px 0 6px; }
+.cx-tip-why { color:#3D3D39; font-size:11px; line-height:1.45; margin:0 0 9px; }
+.cx-tip-act { display:flex; gap:6px; }
+
+.cx-banner {
+  position: fixed; left: 50%; bottom: 58px; z-index: 2147483647;
+  display:flex; align-items:center; gap:12px; color:${PAPER};
+  background: ${VERM}; border:2px solid ${INK}; border-radius:2px;
+  padding:8px 8px 8px 13px; font:700 12px/1.3 ${FONT};
+  /* left:50% leaves only half the screen for shrink-to-fit; size to the content instead */
+  width: max-content; max-width: calc(100vw - 24px);
+  transform: translateX(-50%) translateY(6px);
+}
+.cx-banner.cx-on { transform: translateX(-50%); }
+`
+
+export class Hud {
+  private host: HTMLElement
+  private root: ShadowRoot
+  private overlay!: HTMLElement
+  private indicator!: HTMLElement
+  private label!: HTMLElement
+  private countEl!: HTMLElement
+  private popover!: HTMLElement
+  private tooltip!: HTMLElement
+  private banner!: HTMLElement
+  private open = false
+  private tipTimer: ReturnType<typeof setTimeout> | undefined
+  private bannerTimer: ReturnType<typeof setTimeout> | undefined
+
+  constructor(private handlers: UIHandlers) {
+    this.host = document.createElement('div')
+    this.host.id = 'contextia-hud'
+    this.root = this.host.attachShadow({ mode: 'open' })
+  }
+
+  mount(): void {
+    const style = document.createElement('style')
+    style.textContent = STYLE
+    this.root.appendChild(style)
+
+    this.overlay = el('div', 'cx-overlay')
+    this.indicator = el('div', 'cx-indicator glass')
+    // A div that opens a panel is invisible to the keyboard and to a screen reader unless it
+    // says it is a button and can take focus.
+    this.indicator.setAttribute('role', 'button')
+    this.indicator.tabIndex = 0
+    this.indicator.setAttribute('aria-haspopup', 'dialog')
+    this.indicator.setAttribute('aria-expanded', 'false')
+    this.indicator.setAttribute('aria-label', 'Contextia: no secrets detected')
+    const mark = el('span', 'cx-mark')
+    mark.replaceChildren(markNode())
+    this.label = el('span', '', 'Contextia')
+    this.countEl = el('span', 'cx-count')
+    this.indicator.append(mark, this.label, this.countEl)
+    this.indicator.addEventListener('click', () => this.setOpen(!this.open))
+    this.indicator.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        e.stopPropagation() // the page's own Enter handling must not see this one
+        this.setOpen(!this.open)
+      } else if (e.key === 'Escape' && this.open) {
+        e.stopPropagation()
+        this.setOpen(false)
+      }
+    })
+
+    this.popover = el('div', 'cx-pop glass')
+    this.popover.setAttribute('role', 'dialog')
+    this.popover.setAttribute('aria-label', 'Detected secrets')
+    this.popover.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        this.setOpen(false)
+        this.indicator.focus()
+      }
+    })
+    this.tooltip = el('div', 'cx-tip glass')
+    this.tooltip.addEventListener('mouseenter', () => this.cancelTip())
+    this.tooltip.addEventListener('mouseleave', () => this.scheduleTipHide())
+    this.banner = el('div', 'cx-banner')
+    // A blocked send is shown for a few seconds; this is how it reaches someone who cannot see it.
+    this.banner.setAttribute('role', 'alert')
+
+    // One landmark for everything the extension puts on the page, so it is not loose content
+    const region = el('div', 'cx-region')
+    region.setAttribute('role', 'region')
+    region.setAttribute('aria-label', 'Contextia')
+    region.append(this.overlay, this.indicator, this.popover, this.tooltip, this.banner)
+    this.root.append(region)
+    document.body.appendChild(this.host)
+  }
+
+  /**
+   * `truncated` means the composer was longer than the engine could read, so the
+   * tail went unscanned. Showing a quiet zero there is the one thing this must
+   * not do: the user reads an empty badge as "nothing found", when the honest
+   * answer is that we did not look.
+   */
+  setState(findings: Finding[], composer: Composer | null, mode: Mode, truncated = false): void {
+    const has = findings.length > 0
+    const blocked = mode === 'block' && (has || truncated)
+    this.indicator.classList.toggle('cx-alert', (has || truncated) && !blocked)
+    this.indicator.classList.toggle('cx-blocked', blocked)
+    this.label.textContent = blocked ? 'Blocked' : truncated && !has ? 'Too long to check' : 'Contextia'
+    this.countEl.textContent = has ? String(findings.length) : truncated ? '?' : ''
+    this.indicator.setAttribute(
+      'aria-label',
+      blocked
+        ? `Contextia: send blocked, ${findings.length} secret${findings.length === 1 ? '' : 's'} to resolve`
+        : has
+          ? `Contextia: ${findings.length} secret${findings.length === 1 ? '' : 's'} detected`
+          : truncated
+            ? 'Contextia: this message is too long to check'
+            : 'Contextia: no secrets detected',
+    )
+    this.indicator.title = truncated
+      ? 'This message is longer than Contextia can scan. The end of it was not checked for secrets.'
+      : ''
+    this.renderPopover(findings)
+    this.drawHighlights(findings, composer)
+    if (!has && !truncated) {
+      this.hideTip()
+      this.hideBanner()
+    }
+  }
+
+  flashBlocked(count: number): void {
+    this.banner.replaceChildren(el('span', '', `Send blocked: ${count} secret${count > 1 ? 's' : ''} to resolve`))
+    const btn = el('button', 'cx-go', 'Redact all') as HTMLButtonElement
+    btn.addEventListener('click', () => {
+      this.handlers.onRedactAll()
+      this.hideBanner()
+    })
+    this.banner.append(btn)
+    this.banner.classList.add('cx-on')
+    if (this.bannerTimer) clearTimeout(this.bannerTimer)
+    this.bannerTimer = setTimeout(() => this.hideBanner(), 4200)
+  }
+  private hideBanner(): void {
+    this.banner.classList.remove('cx-on')
+  }
+
+  private setOpen(open: boolean): void {
+    this.open = open
+    this.popover.classList.toggle('cx-on', open)
+    this.indicator.setAttribute('aria-expanded', String(open))
+  }
+
+  private renderPopover(findings: Finding[]): void {
+    this.popover.replaceChildren()
+    if (findings.length === 0) {
+      const wrap = el('div', 'cx-empty')
+      const mk = el('span', 'cx-emark')
+      mk.replaceChildren(markNode())
+      const txt = el('div')
+      txt.append(el('div', 'cx-empty-t', 'No secrets detected'), el('div', 'cx-empty-s', 'Contextia is watching this message.'))
+      wrap.append(mk, txt)
+      this.popover.append(wrap)
+      return
+    }
+    const head = el('div', 'cx-head')
+    head.append(el('span', 'cx-title', `${findings.length} secret${findings.length > 1 ? 's' : ''} detected`))
+    const canAllow = this.handlers.canAllow?.() !== false
+    const allowAll = el('button', 'cx-ghost', 'Allow all') as HTMLButtonElement
+    allowAll.addEventListener('click', () => this.handlers.onAllowAll(findings))
+    const go = el('button', 'cx-go', 'Redact all') as HTMLButtonElement
+    go.addEventListener('click', () => this.handlers.onRedactAll())
+    if (canAllow) head.append(allowAll)
+    head.append(go)
+    this.popover.append(head)
+
+    for (const f of findings) {
+      const row = el('div', 'cx-row')
+      const top = el('div', 'cx-row-top')
+      const lbl = el('div', 'cx-row-label')
+      lbl.append(el('span', `cx-sev ${f.severity}`), el('span', 'cx-name', f.label))
+      const redact = el('button', 'cx-mini', 'Redact') as HTMLButtonElement
+      redact.addEventListener('click', () => this.handlers.onRedactOne(f))
+      top.append(lbl, redact)
+      const act = el('div', 'cx-row-act')
+      const once = el('button', 'cx-ghost', 'Allow once') as HTMLButtonElement
+      once.addEventListener('click', () => this.handlers.onAllowOnce(f))
+      const pat = el('button', 'cx-ghost', 'Allow pattern') as HTMLButtonElement
+      pat.addEventListener('click', () => this.handlers.onAllowPattern(f))
+      act.append(once, pat)
+      row.append(top, el('div', 'cx-prev', mask(f.match)))
+      if (canAllow) row.append(act)
+      this.popover.append(row)
+    }
+  }
+
+  private drawHighlights(findings: Finding[], composer: Composer | null): void {
+    this.overlay.replaceChildren()
+    this.scheduleTipHide() // a redraw shouldn't leave a stale tooltip pinned
+    if (!composer || composer.isTextarea) return
+    for (const f of findings) {
+      const range = rangeForOffsets(composer.el, composer.getText(), f.start, f.end)
+      if (!range) continue
+      for (const rect of range.getClientRects()) {
+        const hl = el('div', `cx-hl ${f.severity}`)
+        place(hl, rect.left, rect.top, rect.width, rect.height)
+        this.overlay.appendChild(hl)
+        const hit = el('div', 'cx-hit')
+        place(hit, rect.left, rect.bottom - 6, rect.width, 9)
+        hit.addEventListener('mouseenter', () => this.showTip(f, rect))
+        hit.addEventListener('mouseleave', () => this.scheduleTipHide())
+        this.overlay.appendChild(hit)
+      }
+    }
+  }
+
+  private showTip(f: Finding, rect: DOMRect): void {
+    this.cancelTip()
+    this.tooltip.replaceChildren()
+    const head = el('div', 'cx-tip-label')
+    head.append(el('span', `cx-sev ${f.severity}`), el('span', '', `${f.label} · ${f.severity}`))
+    const act = el('div', 'cx-tip-act')
+    const redact = el('button', 'cx-mini', 'Redact') as HTMLButtonElement
+    redact.addEventListener('click', () => {
+      this.handlers.onRedactOne(f)
+      this.hideTip()
+    })
+    const allow = el('button', 'cx-ghost', 'Allow once') as HTMLButtonElement
+    allow.addEventListener('click', () => {
+      this.handlers.onAllowOnce(f)
+      this.hideTip()
+    })
+    act.append(redact)
+    if (this.handlers.canAllow?.() !== false) act.append(allow)
+    this.tooltip.append(head, el('div', 'cx-tip-prev', mask(f.match)), el('div', 'cx-tip-why', f.rationale), act)
+
+    const top = Math.max(8, rect.top - 92)
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - 262)
+    this.tooltip.style.top = `${top}px`
+    this.tooltip.style.left = `${left}px`
+    this.tooltip.classList.add('cx-on')
+  }
+  private scheduleTipHide(): void {
+    this.cancelTip()
+    this.tipTimer = setTimeout(() => this.hideTip(), 220)
+  }
+  private cancelTip(): void {
+    if (this.tipTimer) clearTimeout(this.tipTimer)
+  }
+  private hideTip(): void {
+    this.cancelTip()
+    this.tooltip.classList.remove('cx-on')
+  }
+
+  destroy(): void {
+    this.host.remove()
+  }
+}
+
+function el(tag: string, className = '', text = ''): HTMLElement {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text) node.textContent = text
+  return node
+}
+
+function place(node: HTMLElement, left: number, top: number, width: number, height: number): void {
+  node.style.left = `${left}px`
+  node.style.top = `${top}px`
+  node.style.width = `${width}px`
+  node.style.height = `${height}px`
+}
+
+// Map [start,end) offsets into the scanned text (the composer's getText) onto a DOM Range
+// over the editor's text nodes. The two texts differ at line breaks: see alignSpan.
+function rangeForOffsets(el: HTMLElement, scanned: string, from: number, to: number): Range | null {
+  const span = alignSpan(scanned, el.textContent ?? '', from, to)
+  if (!span) return null
+  const [start, end] = span
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  let pos = 0
+  let startNode: Node | undefined
+  let startOff = 0
+  let node = walker.nextNode()
+  while (node) {
+    const len = node.textContent?.length ?? 0
+    if (!startNode && start <= pos + len) {
+      startNode = node
+      startOff = start - pos
+    }
+    if (startNode && end <= pos + len) {
+      const range = document.createRange()
+      range.setStart(startNode, startOff)
+      range.setEnd(node, end - pos)
+      return range
+    }
+    pos += len
+    node = walker.nextNode()
+  }
+  return null
+}

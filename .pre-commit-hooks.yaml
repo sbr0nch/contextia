@@ -1,0 +1,28 @@
+# Hooks for https://pre-commit.com. In a project's .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/sbr0nch/contextia
+#       rev: v2.3.0
+#       hooks:
+#         - id: contextia
+#
+# The commit stops when a staged text file holds a key, token, password or private key, and the
+# hook prints where. `contextia` needs Node 20 or later on the PATH and fetches the CLI with npx
+# the first time (then it is cached); `contextia-system` uses a contextia already installed
+# (npm install -g @sbr0nch/contextia).
+
+- id: contextia
+  name: contextia (secrets)
+  description: Stop a commit that adds an API key, token, password or private key.
+  entry: npx --yes @sbr0nch/contextia@2.3.0 scan
+  language: system
+  types: [text]
+  require_serial: true
+
+- id: contextia-system
+  name: contextia (secrets)
+  description: Stop a commit that adds an API key, token, password or private key, with the contextia on the PATH.
+  entry: contextia scan
+  language: system
+  types: [text]
+  require_serial: true

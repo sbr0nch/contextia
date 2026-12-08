@@ -1,0 +1,41 @@
+name: Contextia secret scan
+description: Fail the job when a push or pull request adds an API key, token, password or private key.
+author: sbr0nch
+branding:
+  icon: shield
+  color: yellow
+
+inputs:
+  paths:
+    description: >-
+      Files or folders to scan, separated by spaces. Empty (the default): the files the pull
+      request or push changed, or every tracked file when there is nothing to compare with.
+    required: false
+    default: ''
+  version:
+    description: The @sbr0nch/contextia version from npm.
+    required: false
+    default: '2.3.0'
+  all:
+    description: Also run the warning detectors (personal data such as email addresses, IBANs, phone numbers).
+    required: false
+    default: 'false'
+
+outputs:
+  findings:
+    description: How many secrets were found.
+    value: ${{ steps.scan.outputs.findings }}
+
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+        VERSION: ${{ inputs.version }}
+        ALL: ${{ inputs.all }}
+        EVENT: ${{ github.event_name }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BEFORE: ${{ github.event.before }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action-scan.sh"

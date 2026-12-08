@@ -1,0 +1,510 @@
+import { detectors, PERSONAL_DATA } from '@sbr0nch/contextia-engine'
+import {
+  getSettings,
+  setSettings,
+  getPolicy,
+  applyPolicy,
+  POLICY_KEY,
+  withPersonalData,
+  personalDataOn,
+  siteHost,
+  getLog,
+  getStats,
+  clearAll,
+  type Mode,
+  type Policy,
+  type Settings,
+} from './storage.js'
+import { M365_COPILOT, builtInOrigins, grantedExtraOrigins, hostOf, originFor } from './sites.js'
+import { markNode } from './brand.js'
+import { isLoopbackUrl, DEFAULT_STATS_URL } from './reporter.js'
+import { api } from './api.js'
+import { showLoadError } from './load-error.js'
+
+const MODES: { id: Mode; label: string; hint: string }[] = [
+  { id: 'warn', label: 'Warn', hint: 'Flag and let me decide' },
+  { id: 'auto-redact', label: 'Auto-redact', hint: 'Redact before send' },
+  { id: 'block', label: 'Block', hint: 'Stop send until resolved' },
+  { id: 'off', label: 'Off', hint: 'Disable on this browser' },
+]
+
+function el(tag: string, cls = '', text = ''): HTMLElement {
+  const n = document.createElement(tag)
+  if (cls) n.className = cls
+  if (text) n.textContent = text
+  return n
+}
+
+function effectiveList(s: Settings): string[] {
+  return s.enabledDetectors ?? detectors.filter((d) => d.defaultEnabled).map((d) => d.id)
+}
+
+function effectiveEnabled(s: Settings): Set<string> {
+  return new Set(effectiveList(s))
+}
+
+/**
+ * The person's own list from what the page shows: a personal-data choice the policy forces is
+ * not saved as theirs.
+ */
+function ownList(enabled: Set<string>): string[] {
+  if (policy.personalData === undefined) return [...enabled]
+  return withPersonalData([...enabled], personalDataOn(settings.enabledDetectors))
+}
+
+function lines(v: string): string[] {
+  return v.split('\n').map((s) => s.trim()).filter(Boolean)
+}
+
+// `settings` is the person's own (what this page saves); `shown` is what applies once the
+// organization's policy is put over it (what this page shows).
+let settings: Settings
+let policy: Policy = {}
+let shown: Settings
+
+async function persist(next: Partial<Settings>): Promise<void> {
+  settings = { ...settings, ...next }
+  shown = applyPolicy(settings, policy)
+  await setSettings(settings)
+}
+
+const LOCK_TEXT = 'Set by your organization'
+const lockNote = (text = LOCK_TEXT): HTMLElement => el('div', 'cx-lock', text)
+
+function card(title: string, sub = ''): HTMLElement {
+  const c = el('section', 'cx-card')
+  const head = el('div', 'cx-card-head')
+  head.append(el('h2', '', title))
+  if (sub) head.append(el('span', 'cx-card-sub', sub))
+  c.append(head)
+  return c
+}
+
+/** `name` is what a screen reader announces: the switch itself has no text, only a track. */
+function toggle(checked: boolean, onChange: (v: boolean) => void, name: string, disabled = false): HTMLElement {
+  const wrap = el('label', 'cx-toggle')
+  const cb = document.createElement('input')
+  cb.type = 'checkbox'
+  cb.setAttribute('aria-label', name)
+  cb.checked = checked
+  cb.disabled = disabled
+  cb.addEventListener('change', () => onChange(cb.checked))
+  wrap.append(cb, el('span', 'cx-track'))
+  return wrap
+}
+
+function renderModes(app: HTMLElement): void {
+  const c = card('Protection')
+  const seg = el('div', 'cx-seg')
+  const hint = el('div', 'cx-seg-hint')
+  const paint = () => {
+    for (const b of seg.children) {
+      const on = (b as HTMLElement).dataset['mode'] === shown.mode
+      b.classList.toggle('cx-seg-on', on)
+    }
+    hint.textContent = MODES.find((m) => m.id === shown.mode)?.hint ?? ''
+  }
+  for (const m of MODES) {
+    const b = el('button', 'cx-seg-btn', m.label)
+    b.dataset['mode'] = m.id
+    ;(b as HTMLButtonElement).disabled = policy.mode !== undefined
+    b.addEventListener('click', async () => {
+      await persist({ mode: m.id })
+      paint()
+    })
+    seg.append(b)
+  }
+  c.append(seg, hint)
+  if (policy.mode !== undefined) c.append(lockNote())
+
+  const sigRow = el('div', 'cx-line')
+  const sigText = el('div')
+  sigText.append(
+    el('div', 'cx-line-t', 'Add a “redacted by Contextia” note'),
+    el('div', 'cx-line-s', 'Prepends one line to redacted messages. Off by default.'),
+  )
+  if (policy.signature !== undefined) sigText.append(lockNote())
+  sigRow.append(sigText, toggle(shown.signature, (v) => void persist({ signature: v }), 'Add a redacted-by-Contextia note to redacted messages', policy.signature !== undefined))
+  c.append(sigRow)
+
+  app.append(c)
+  paint()
+}
+
+function renderDetectors(app: HTMLElement): void {
+  const enabled = effectiveEnabled(shown)
+  const countEl = el('span', 'cx-card-sub')
+  const c = card('Detectors')
+  c.querySelector('.cx-card-head')!.append(countEl)
+  const listLocked = policy.enabledDetectors !== undefined
+  const personalLocked = listLocked || policy.personalData !== undefined
+  const locked = (id: string) => listLocked || (personalLocked && PERSONAL_DATA.includes(id))
+
+  // One switch for the personal-data detectors, which are off by default.
+  const pdRow = el('div', 'cx-line')
+  pdRow.style.cssText = 'margin-top:0;padding-top:0;border-top:0;margin-bottom:12px'
+  const pdText = el('div')
+  pdText.append(
+    el('div', 'cx-line-t', 'Personal data'),
+    el('div', 'cx-line-s', 'Also flag email addresses, phone numbers, IBANs, card numbers, identity and tax numbers (Italy, Spain, France, Germany, UK, US, India).'),
+  )
+  if (personalLocked) pdText.append(lockNote())
+  pdRow.append(
+    pdText,
+    toggle(personalDataOn(shown.enabledDetectors), async (on) => {
+      await persist({ enabledDetectors: withPersonalData(effectiveList(settings), on) })
+      void render()
+    }, 'Personal data: also flag emails, phone numbers, IBANs, cards, identity and tax numbers', personalLocked),
+  )
+  c.append(pdRow)
+
+  const bar = el('div', 'cx-bar')
+  const search = document.createElement('input')
+  search.type = 'text'
+  search.placeholder = 'Filter detectors…'
+  search.className = 'cx-search'
+  const allOn = el('button', 'cx-chip', 'All on') as HTMLButtonElement
+  const allOff = el('button', 'cx-chip', 'All off') as HTMLButtonElement
+  bar.append(search, allOn, allOff)
+  c.append(bar)
+
+  const list = el('div', 'cx-detlist')
+  const rows: { id: string; label: string; row: HTMLElement; cb: HTMLInputElement }[] = []
+
+  const updateCount = () => {
+    countEl.textContent = `${enabled.size} of ${detectors.length} on`
+  }
+  const setEnabled = (id: string, on: boolean) => {
+    if (on) enabled.add(id)
+    else enabled.delete(id)
+  }
+
+  for (const d of detectors) {
+    const row = el('div', 'cx-det')
+    const left = el('div', 'cx-det-l')
+    left.append(el('span', `cx-sev ${d.severity}`), el('span', 'cx-det-name', d.label), el('span', 'cx-det-sev', d.severity))
+    const cb = document.createElement('input')
+    cb.type = 'checkbox'
+    cb.setAttribute('aria-label', `${d.label} (${d.severity})`)
+    cb.checked = enabled.has(d.id)
+    cb.disabled = locked(d.id)
+    const t = el('label', 'cx-toggle')
+    t.append(cb, el('span', 'cx-track'))
+    cb.addEventListener('change', () => {
+      setEnabled(d.id, cb.checked)
+      void persist({ enabledDetectors: ownList(enabled) })
+      updateCount()
+    })
+    row.append(left, t)
+    list.append(row)
+    rows.push({ id: d.id, label: d.label.toLowerCase(), row, cb })
+  }
+
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase()
+    for (const r of rows) r.row.style.display = !q || r.label.includes(q) ? '' : 'none'
+  })
+  const bulk = (on: boolean) => {
+    for (const r of rows) {
+      if (r.row.style.display === 'none' || r.cb.disabled) continue // only what's visible, and not locked
+      r.cb.checked = on
+      setEnabled(r.id, on)
+    }
+    void persist({ enabledDetectors: ownList(enabled) })
+    updateCount()
+  }
+  allOn.addEventListener('click', () => bulk(true))
+  allOff.addEventListener('click', () => bulk(false))
+  if (listLocked) {
+    allOn.disabled = true
+    allOff.disabled = true
+    c.append(lockNote())
+  }
+
+  c.append(list)
+  app.append(c)
+  updateCount()
+}
+
+function renderAllowlists(app: HTMLElement): void {
+  const c = card('Allow & redact lists')
+  const grid = el('div', 'cx-two')
+
+  const allow = el('div', 'cx-field')
+  allow.append(el('label', '', 'Allow (never flag): values'))
+  const allowVal = document.createElement('textarea')
+  allowVal.value = settings.allowlist.values.join('\n')
+  allowVal.placeholder = 'one value per line'
+  allow.append(allowVal, el('label', '', 'Allow: regex patterns'))
+  const allowPat = document.createElement('textarea')
+  allowPat.value = settings.allowlist.patterns.join('\n')
+  allowPat.placeholder = 'one regex per line'
+  allow.append(allowPat)
+
+  const redact = el('div', 'cx-field')
+  redact.append(el('label', '', 'Always redact (your data): values'))
+  const redVal = document.createElement('textarea')
+  redVal.value = settings.redactlist.values.join('\n')
+  redVal.placeholder = 'one value per line'
+  redact.append(redVal, el('label', '', 'Always redact: regex patterns'))
+  const redPat = document.createElement('textarea')
+  redPat.value = settings.redactlist.patterns.join('\n')
+  redPat.placeholder = 'one regex per line'
+  redact.append(redPat)
+
+  grid.append(allow, redact)
+  c.append(grid)
+  if (policy.userAllowlist === false) {
+    allowVal.disabled = true
+    allowPat.disabled = true
+    c.append(lockNote('Your organization does not let findings be allowed'))
+  }
+  const extra = (l: { values: string[]; patterns: string[] } | undefined) => (l ? l.values.length + l.patterns.length : 0)
+  const adds = [
+    extra(policy.allowlist) ? `allows ${extra(policy.allowlist)} more` : '',
+    extra(policy.redactlist) ? `always redacts ${extra(policy.redactlist)} more` : '',
+  ].filter(Boolean)
+  if (adds.length > 0) c.append(lockNote(`Your organization also ${adds.join(' and ')}`))
+
+  const save = el('button', 'cx-primary', 'Save lists') as HTMLButtonElement
+  const saved = el('span', 'cx-saved', 'Saved')
+  save.addEventListener('click', async () => {
+    await persist({
+      allowlist: { values: lines(allowVal.value), patterns: lines(allowPat.value) },
+      redactlist: { values: lines(redVal.value), patterns: lines(redPat.value) },
+    })
+    saved.classList.add('cx-saved-on')
+    setTimeout(() => saved.classList.remove('cx-saved-on'), 1400)
+  })
+  const actions = el('div', 'cx-actions')
+  actions.append(save, saved)
+  c.append(actions)
+  app.append(c)
+}
+
+/** Ask the browser for access to sites; true when granted. Must run inside a click. */
+async function grant(hosts: readonly string[]): Promise<boolean> {
+  try {
+    return await api.permissions.request({ origins: hosts.map(originFor) })
+  } catch {
+    return false
+  }
+}
+
+async function renderSites(app: HTMLElement): Promise<void> {
+  const c = card('Sites')
+  let granted: string[] = []
+  try {
+    granted = (await grantedExtraOrigins()).map(hostOf)
+  } catch {
+    // no permissions API here: the built-in sites still work
+  }
+
+  c.append(el('div', 'cx-line-s', 'Built in:'))
+  const built = el('div', 'cx-sites')
+  built.style.marginTop = '6px'
+  for (const o of builtInOrigins()) built.append(el('span', 'cx-site', hostOf(o)))
+  c.append(built)
+
+  // Microsoft 365 Copilot (work and school accounts), one click
+  const m365 = el('div', 'cx-line')
+  const m365Text = el('div')
+  m365Text.append(
+    el('div', 'cx-line-t', 'Microsoft 365 Copilot'),
+    el('div', 'cx-line-s', 'Copilot Chat for work and school accounts (m365.cloud.microsoft). Reload its tab after turning this on.'),
+  )
+  const m365On = M365_COPILOT.every((h) => granted.includes(h))
+  m365.append(m365Text, toggle(m365On, async (on) => {
+    if (on) await grant(M365_COPILOT)
+    else await api.permissions.remove({ origins: M365_COPILOT.map(originFor) }).catch(() => false)
+    void render()
+  }, 'Watch Microsoft 365 Copilot'))
+  c.append(m365)
+
+  // Sites the organization asks for that this browser has not granted yet
+  const pending = (policy.extraSites ?? []).filter((h) => !granted.includes(h))
+  if (pending.length > 0) {
+    const ask = el('div', 'cx-line')
+    const askText = el('div')
+    askText.append(
+      el('div', 'cx-line-t', 'Your organization adds sites'),
+      el('div', 'cx-line-s', pending.join(', ')),
+    )
+    const allow = el('button', 'cx-primary', 'Allow') as HTMLButtonElement
+    allow.style.marginLeft = 'auto'
+    allow.addEventListener('click', async () => {
+      await grant(pending)
+      void render()
+    })
+    ask.append(askText, allow)
+    c.append(ask)
+  }
+
+  // Any other site, by host name
+  const others = granted.filter((h) => !M365_COPILOT.includes(h))
+  const field = el('div', 'cx-field')
+  field.style.marginTop = '14px'
+  field.append(el('label', '', 'Other AI sites'))
+  for (const h of others) {
+    const row = el('div', 'cx-site-row', h)
+    const remove = el('button', '', 'Remove') as HTMLButtonElement
+    remove.setAttribute('aria-label', `Remove ${h}`)
+    remove.addEventListener('click', async () => {
+      await api.permissions.remove({ origins: [originFor(h)] }).catch(() => false)
+      void render()
+    })
+    row.append(remove)
+    field.append(row)
+  }
+  const add = el('div', 'cx-add')
+  const input = document.createElement('input')
+  input.type = 'text'
+  input.placeholder = 'chat.example.com'
+  input.setAttribute('aria-label', 'Host name of another AI site')
+  const addBtn = el('button', '', 'Add site') as HTMLButtonElement
+  const status = el('span', 'cx-saved')
+  addBtn.addEventListener('click', async () => {
+    const host = siteHost(input.value)
+    if (!host) {
+      status.textContent = 'Not a host name'
+      status.classList.add('cx-saved-on')
+      setTimeout(() => status.classList.remove('cx-saved-on'), 1600)
+      return
+    }
+    if (await grant([host])) void render()
+  })
+  add.append(input, addBtn, status)
+  field.append(add)
+  c.append(field)
+  app.append(c)
+}
+
+function renderIntegration(app: HTMLElement): void {
+  const c = card('Local dashboard', 'optional')
+
+  const row = el('div', 'cx-line')
+  const txt = el('div')
+  txt.append(
+    el('div', 'cx-line-t', 'Mirror catches to the local proxy dashboard'),
+    el('div', 'cx-line-s', 'Sends counts only (never the secret) to http://127.0.0.1:8787 by default. Off unless you turn it on.'),
+  )
+  const statsLocked = policy.localStatsUrl !== undefined
+  if (statsLocked) txt.append(lockNote())
+  const t = toggle(shown.localStatsEnabled, async (on) => {
+    if (!on) {
+      await persist({ localStatsEnabled: false })
+      return
+    }
+    const url = settings.localStatsUrl.trim() || DEFAULT_STATS_URL
+    if (!isLoopbackUrl(url)) {
+      void render() // revert the toggle
+      return
+    }
+    const origin = new URL(url).hostname === 'localhost' ? 'http://localhost/*' : 'http://127.0.0.1/*'
+    let granted = true
+    try {
+      granted = await api.permissions.request({ origins: [origin] })
+    } catch {
+      granted = true // policy-granted browsers have no prompt
+    }
+    await persist({ localStatsEnabled: granted })
+    if (!granted) void render()
+  }, 'Mirror catches to the local proxy dashboard', statsLocked)
+  row.append(txt, t)
+  c.append(row)
+
+  // Advanced: point at a non-default loopback port. Empty = the default above.
+  const field = el('div', 'cx-field')
+  field.append(el('label', '', 'Custom endpoint (optional, loopback only)'))
+  const input = document.createElement('input')
+  input.type = 'text'
+  input.placeholder = DEFAULT_STATS_URL
+  input.value = shown.localStatsUrl
+  input.disabled = statsLocked
+  field.append(input)
+  const status = el('span', 'cx-saved')
+  const save = el('button', '', 'Save endpoint') as HTMLButtonElement
+  save.disabled = statsLocked
+  save.addEventListener('click', async () => {
+    const url = input.value.trim()
+    if (url !== '' && !isLoopbackUrl(url)) {
+      status.textContent = 'Not a loopback URL'
+      status.classList.add('cx-saved-on')
+      setTimeout(() => status.classList.remove('cx-saved-on'), 1600)
+      return
+    }
+    await persist({ localStatsUrl: url })
+    status.textContent = 'Saved'
+    status.classList.add('cx-saved-on')
+    setTimeout(() => status.classList.remove('cx-saved-on'), 1600)
+  })
+  const actions = el('div', 'cx-actions')
+  actions.append(save, status)
+  c.append(field, actions)
+  app.append(c)
+}
+
+async function renderActivity(app: HTMLElement): Promise<void> {
+  const [log, stats] = await Promise.all([getLog(), getStats()])
+  const c = card('Activity', `${stats.caught} caught · ${stats.allowed} allowed · ${stats.leaked} leaked`)
+
+  const list = el('div', 'cx-log')
+  if (log.length === 0) list.append(el('div', 'cx-muted', 'Nothing logged yet.'))
+  for (const e of log.slice(0, 50)) {
+    const row = el('div', 'cx-row')
+    const left = el('div')
+    left.append(el('span', `cx-sev ${e.severity}`), document.createTextNode(`${e.type} · ${e.site}`))
+    row.append(left, el('span', 'cx-muted', e.action))
+    list.append(row)
+  }
+  c.append(list)
+
+  const clear = el('button', '', 'Clear log & stats') as HTMLButtonElement
+  clear.addEventListener('click', async () => {
+    await clearAll()
+    void render()
+  })
+  const actions = el('div', 'cx-actions')
+  actions.append(clear)
+  c.append(actions)
+  app.append(c)
+}
+
+async function render(): Promise<void> {
+  const app = document.getElementById('app')
+  if (!app) return
+  try {
+    ;[settings, policy] = await Promise.all([getSettings(), getPolicy()])
+    shown = applyPolicy(settings, policy)
+  } catch {
+    showLoadError(app, () => void render())
+    return
+  }
+  app.replaceChildren()
+
+  const brand = el('div', 'cx-brand')
+  brand.setAttribute('role', 'heading') // the page's level-one heading, without changing how it looks
+  brand.setAttribute('aria-level', '1')
+  const mark = el('span', 'cx-mark')
+  mark.replaceChildren(markNode())
+  brand.append(mark, el('span', '', 'Contextia'))
+  app.append(brand)
+
+  renderModes(app)
+  renderDetectors(app)
+  renderAllowlists(app)
+  await renderSites(app)
+  renderIntegration(app)
+  try {
+    await renderActivity(app)
+  } catch {
+    // the rest of the page works without the activity card
+  }
+}
+
+// An administrator's policy can arrive after the page opened (the service worker reads it).
+api.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[POLICY_KEY]) void render()
+})
+
+void render()
