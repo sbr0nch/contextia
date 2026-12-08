@@ -3,7 +3,9 @@ name: Release
 # Pushing a tag `vX.Y.Z` builds everything from that commit, checks that the tag and the seven
 # version fields agree, runs the full suite, packs the npm packages and the extension for
 # Chrome and Firefox, writes a CycloneDX SBOM for each, publishes the two npm packages, and
-# attaches all of it to the GitHub release.
+# attaches all of it to the GitHub release. The standalone binaries are built and tested on a
+# runner per platform (binaries.yml) and attached after that, with install.sh and a SHA256SUMS
+# that covers every file of the release.
 #
 # One-time setup (not something this file can do):
 #   * npm: on npmjs.com open each of @sbr0nch/contextia and @sbr0nch/contextia-engine, Settings,
@@ -12,7 +14,8 @@ name: Release
 #   * Chrome Web Store and Firefox AMO: upload the two zips and the source zip from the release
 #     by hand (RELEASING.md). They are not automated: a store upload is public.
 #
-# `workflow_dispatch` runs everything except publishing, so the packages can be inspected first.
+# `workflow_dispatch` runs everything except publishing, so the packages and the binaries can be
+# inspected first (they are artifacts of the run).
 
 on:
   push:
@@ -94,3 +97,43 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" out/*.tgz out/*.zip out/*.cdx.json out/SHA256SUMS --title "Contextia $GITHUB_REF_NAME" --notes-file out/NOTES.md
           fi
+
+  binaries:
+    uses: ./.github/workflows/binaries.yml
+    with:
+      release: true
+
+  # After npm and the release itself, so a macOS runner that is never assigned holds up only the
+  # binaries. If this job did not run, re-run the failed jobs of this run: the binaries are rebuilt
+  # from the same commit and this job attaches them (RELEASING.md).
+  attach-binaries:
+    needs: [build, binaries, publish]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          path: out
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: node-license
+          path: out
+      - name: Attach the binaries, install.sh, and a SHA256SUMS over every file of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(contextia-linux-x64 contextia-linux-arm64 contextia-macos-arm64 contextia-macos-x64 contextia-windows-x64.exe NODE-LICENSE.txt install.sh)
+          cp install.sh out/
+          for f in "${files[@]}"; do test -f "out/$f" || { echo "missing $f"; exit 1; }; done
+          cd out
+          rm SHA256SUMS
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

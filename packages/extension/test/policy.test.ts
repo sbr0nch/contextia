@@ -13,7 +13,7 @@ import {
   siteHost,
   withPersonalData,
 } from '../src/storage.js'
-import { M365_COPILOT, grantedExtraOrigins, hostOf, originFor, syncExtraSites } from '../src/sites.js'
+import { M365_COPILOT, SUGGESTED_SITES, grantedExtraOrigins, hostOf, originFor, syncExtraSites } from '../src/sites.js'
 import { readFileSync } from 'node:fs'
 
 const defaults = detectors.filter((d) => d.defaultEnabled).map((d) => d.id)
@@ -247,6 +247,34 @@ describe('extra sites', () => {
   it('names Microsoft 365 Copilot by its hosts', () => {
     expect(M365_COPILOT.map(originFor).map(hostOf)).toEqual([...M365_COPILOT])
     expect(originFor('m365.cloud.microsoft')).toBe('https://m365.cloud.microsoft/*')
+  })
+})
+
+describe('suggested AI chats', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'))
+  const hosts = SUGGESTED_SITES.flatMap((s) => [...s.hosts])
+
+  it('are plain host names, asked for at the host level', () => {
+    for (const h of hosts) {
+      expect(siteHost(h), h).toBe(h)
+      expect(h.startsWith('*.'), h).toBe(false)
+      expect(hostOf(originFor(h))).toBe(h)
+    }
+  })
+
+  // A host added to the manifest disables the extension on update until the person accepts it.
+  it('are not in the manifest, and not the Microsoft 365 hosts it offers separately', () => {
+    const declared = JSON.stringify([manifest.host_permissions, manifest.content_scripts])
+    for (const h of hosts) {
+      expect(declared.includes(h), h).toBe(false)
+      expect(M365_COPILOT.includes(h), h).toBe(false)
+    }
+  })
+
+  it('name each chat once', () => {
+    expect(new Set(hosts).size).toBe(hosts.length)
+    expect(new Set(SUGGESTED_SITES.map((s) => s.name)).size).toBe(SUGGESTED_SITES.length)
+    expect(SUGGESTED_SITES.map((s) => s.name)).toEqual(['Mistral Le Chat', 'Grok', 'Poe', 'Meta AI', 'Qwen Chat', 'Kimi'])
   })
 })
 

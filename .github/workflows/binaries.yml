@@ -1,0 +1,95 @@
+name: Binaries
+
+# Builds the standalone `contextia` executables (packages/cli/build-binary.mjs), one per target on
+# a runner of that platform, and runs each through `npm run test:binary`: a smoke test without
+# Node on PATH, the documented commands, the three proxy suites, and install.sh against a local
+# copy of a release. Each binary is kept as an artifact of the run.
+#
+# release.yml calls this workflow and attaches the binaries to the GitHub release. On its own it
+# runs by hand and when a file that builds, tests or installs the binaries changes. A CLI change
+# that would break the bundle the binary embeds fails earlier, in CI:
+# packages/cli/test/binary-bundle.test.ts.
+#
+# macOS runners are often not assigned (see platforms.yml), so outside a release the macOS
+# builds do not fail the run. In a release they must pass: RELEASING.md says how to re-run them.
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Building for a release, where every target must pass
+        type: boolean
+        default: false
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - packages/cli/build-binary.mjs
+      - packages/cli/smoke-binary.mjs
+      - packages/cli/cli-command.mjs
+      - packages/cli/package.json
+      - scripts/test-binary.mjs
+      - scripts/test-install-sh.mjs
+      - install.sh
+      - package-lock.json
+      - .github/workflows/binaries.yml
+      - .github/workflows/release.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/cli/build-binary.mjs
+      - packages/cli/smoke-binary.mjs
+      - packages/cli/cli-command.mjs
+      - packages/cli/package.json
+      - scripts/test-binary.mjs
+      - scripts/test-install-sh.mjs
+      - install.sh
+      - package-lock.json
+      - .github/workflows/binaries.yml
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  binary:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ startsWith(matrix.runner, 'macos') && !inputs.release }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest, file: contextia-linux-x64 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, file: contextia-linux-arm64 }
+          - { target: macos-arm64, runner: macos-latest, file: contextia-macos-arm64 }
+          - { target: macos-x64, runner: macos-15-intel, file: contextia-macos-x64 }
+          - { target: windows-x64, runner: windows-latest, file: contextia-windows-x64.exe }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # The binary contains this Node.js: the same major version the npm packages are released with.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Build and test the binary
+        run: npm run test:binary
+      - name: The binary is the one this target ships
+        run: test -f "packages/cli/dist-bin/${{ matrix.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.target }}
+          path: packages/cli/dist-bin/${{ matrix.file }}
+          if-no-files-found: error
+          overwrite: true
+      # Node's license, once: the binaries contain Node.js.
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'linux-x64'
+        with:
+          name: node-license
+          path: packages/cli/dist-bin/NODE-LICENSE.txt
+          if-no-files-found: error
+          overwrite: true

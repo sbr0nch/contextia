@@ -148,13 +148,14 @@ describe('reversible redaction of keys and of every string', () => {
     expect([...vault]).toEqual([['⟨cx:1⟩', TOKEN]])
   })
 
-  it('numbers the tokens of every string in order, shadowed values included', () => {
-    const text = `{"a":"one ${TOKEN}","a":"two ${TOKEN}"}`
+  it('gives every string its token, shadowed values included, and the same value the same token', () => {
+    const OTHER = TOKEN.slice(0, -4) + 'Zz9Q'
+    const text = `{"a":"one ${TOKEN}","a":"two ${TOKEN}","b":"three ${OTHER}"}`
     const vault = new Map<string, string>()
     const { findings, spans } = processEveryString(text, indexJson(text)!, 'redact', config, undefined, vault)
-    expect(findings.length).toBe(2)
-    expect(spans.map(([, , v]) => v)).toEqual(['one ⟨cx:1⟩', 'two ⟨cx:2⟩'])
-    expect([...vault.values()]).toEqual([TOKEN, TOKEN])
+    expect(findings.length).toBe(3)
+    expect(spans.map(([, , v]) => v)).toEqual(['one ⟨cx:1⟩', 'two ⟨cx:1⟩', 'three ⟨cx:2⟩'])
+    expect([...vault.values()]).toEqual([TOKEN, OTHER])
   })
 
   it('in warn mode finds the same and rewrites nothing', () => {

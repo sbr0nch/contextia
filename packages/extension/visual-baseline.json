@@ -16,5 +16,14 @@
   "chat-secrets-found-1280": "4840400000000003",
   "chat-secrets-panel-open-1280": "4040400006070707",
   "chat-send-blocked-1280": "4040400000003033",
-  "chat-too-long-1280": "4040400000000003"
+  "chat-too-long-1280": "4040400000000003",
+  "chat-file-dialog-390": "c00190494501000e",
+  "chat-file-dialog-1280": "4040601606040001",
+  "chat-file-dialog-block-1280": "4040700606040001",
+  "chat-file-not-attached-1280": "4040400000003021",
+  "chat-file-redacted-notice-1280": "4040400000002031",
+  "welcome-390": "c0c8b1034191cc83",
+  "welcome-1280": "40684c4646604248",
+  "welcome-try-it-1280": "406844466c644460",
+  "options-suggested-sites-768": "938913818182e28a"
 }

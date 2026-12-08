@@ -1,9 +1,105 @@
 # Changelog
 
+## v2.4.0
+
+The first npm release since 2.0.3: 2.1.0, 2.2.0 and 2.3.0 (notes below) were prepared but never
+published to npm, so 2.4.0 contains them as well as the changes listed here.
+
+**Coding agents and editors**
+
+- `contextia install <tool>` adds a local hook to Claude Code, Cursor, Windsurf, Gemini CLI,
+  GitHub Copilot (CLI and the VS Code agent) or OpenAI Codex, and `contextia uninstall <tool>`
+  takes it out. The hook (`contextia hook <tool>`) checks each prompt, each file the agent is
+  about to read and each command it is about to run, and stops one that holds a secret with the
+  kind of secret and its line, never the value. `--project` limits it to one repository and
+  `install --list` shows what is installed where. Install keeps everything else in the tool's
+  settings file, changes nothing when run twice, and refuses a file that is not valid JSON.
+- A command that prints a file holding a secret is stopped like a read of that file: `cat .env`,
+  `head`, `tail`, `sed`, `Get-Content` and the like, and also `< .env sort`, `while read ... <
+  .env`, `f=.env; cat $f`, `for f in *.env; do cat "$f"; done`, `find -exec cat`, `| xargs cat`,
+  `cp .env x && cat x`, `eval`, `bash -c`, `echo 'cat .env' | bash`, `pushd`/`popd`, `$(git
+  rev-parse --show-toplevel)/.env`, a process substitution, a shell function, a `python -c` or
+  `node -e` one-liner that opens the file, an awk or sed script that reads it, `git show
+  HEAD:.env` and `docker compose config`. A program that opens the file itself is not followed;
+  `--strict` (or CONTEXTIA_STRICT=1) checks every file a command names.
+- `grep`, `rg`, `git grep` and the agents' own search tools are stopped only when a line they
+  would print holds a secret: a line the pattern matches, or one of the context lines `-A`, `-B`
+  and `-C` add, in a file or under a folder. They are checked over the files they would search:
+  their `--include`, `--exclude`, `--exclude-dir`, `-g`, `-t` and `-T` filters and the search
+  tools' `glob` and `type` are followed, `git grep` reads the files git tracks and `rg` leaves
+  out what `.gitignore` lists. Claude Code's `Grep` in its default mode prints file names only
+  and is not checked. A search under a folder too large to check in about two seconds (more than
+  20,000 files or 512 MB) is blocked, with a message that asks for a narrower folder or for file
+  names only (`-l`).
+- `contextia scan <folder>` leaves out the files a `.contextiaignore` lists, and says on stderr
+  how many. A file named on the command line is still scanned.
+- Keys printed in provider documentation (AWS's `AKIAIOSFODNN7EXAMPLE` pair, Stripe's published
+  test key, jwt.io's sample token) and placeholders written in a key's shape
+  (`AKIAXXXXXXXXXXXXXXXX`) do not stop a read or a command: a README full of them stopped one action in three in a hands-on review. A prompt
+  is still checked for them.
+- Copilot cannot block a prompt from a hook, so there the prompt is redacted instead and tool
+  calls are blocked.
+- A `.contextiaignore` file at the top of the repository lets an agent read the files it names.
+  The hook stops the agent from writing that file, from changing the hooks in its own settings
+  (`.claude/settings*.json`, `.cursor/hooks.json` and the others) or removing the folder that
+  holds them, and from uninstalling, emptying or replacing Contextia's program, by the direct ways
+  and the usual disguises; other settings in those files can still be edited.
+- A block says the kind of secret with a masked preview (`AK…TL`), the line, where to allow the
+  file, and `contextia scan --explain` to see why.
+- `install --list` reports a hook whose command names a file that is gone, and exits 1;
+  `uninstall` at user level says when the hooks are in the project; `--project` warns that the
+  file names paths on this computer and must stay out of commits.
+- The Claude Code plugin now also stops Claude from reading, searching or editing a file that
+  holds a secret, a prompt that names one with `@`, and a shell command that prints one or has
+  a secret written in it.
+- What each tool can block and what a hook cannot see: docs/AGENTS.md.
+
+**CLI**
+
+- `contextia scan --verify` asks the provider that issued each key found whether it still works,
+  at that provider's read-only "who am I" endpoint, and marks it live, not live or unknown: 26
+  providers, AWS through a signed STS GetCallerIdentity. `--only-live` lists live keys only and
+  exits 1 only when one is. Nothing is sent without the flag, and each key goes only to its own
+  provider (PRIVACY.md has the details).
+- A single-file `contextia` with Node.js built in, for Linux (x64, arm64), macOS (arm64, x64)
+  and Windows (x64), is attached to each release with `install.sh` and SHA256SUMS:
+  `curl -fsSL https://github.com/sbr0nch/contextia/releases/latest/download/install.sh | sh`.
+- `scan --verify` read AWS's answer only as XML; an answer in JSON left every AWS key unknown.
+  Both are read now, and XML is asked for.
+- `scan` reads UTF-16 files (as PowerShell and Notepad save them) instead of skipping them as
+  binary.
+- `contextia proxy --reversible` restores values while the reply streams, instead of holding the
+  whole reply: each value comes back as soon as its placeholder is complete, in Anthropic, OpenAI
+  (chat and responses) and Gemini streams, text and tool-call arguments alike. Run with Claude
+  Code against the live API. The same value gets the same placeholder throughout a request; with
+  a new one each time, the model took its own earlier tool call for a different value and wrote a
+  file again.
+- A secret found by its format and by its name on the same characters is reported once, under
+  its format's name, in plain and JSON output, the hooks and the proxy. It was reported twice
+  everywhere but the styled view.
+
+**Browser extension**
+
+- Text files you pick, drop or paste into a chat are checked before the site gets them. With a
+  secret in one, Warn asks: attach a redacted copy (same name, type and encoding, only the
+  values replaced), attach it anyway, or leave it out. Auto-redact attaches the copy and says
+  so; Block offers only the copy. Images, PDFs and other binary files pass untouched, with no
+  delay. Files up to 10 MB are checked; a larger text file is attached with a note that it was
+  not checked, or not attached in Block mode.
+- A short welcome page on first install (not on updates, and not when an administrator
+  deployed the extension), with a box to try the detection on your own text.
+- Mistral, Grok, Poe, Meta AI, Qwen and Kimi are suggested in the settings, one click each.
+
+**Detection**
+
+- A key shorter than its usual format, at the end of a long line, looked cut off by a wrap, and
+  the next line was joined to it. In a .env file that next line was `NEXT_NAME=value`, so the
+  finding ran over several lines and `contextia redact` removed the variable names after it. A
+  line with an `=` inside it is now never read as the rest of a key.
+
 ## v2.3.0
 
-The first npm release since 2.0.3. 2.1.0 and 2.2.0 (notes below) were prepared but never
-published to npm, so 2.3.0 contains them as well as the changes listed here.
+Not published to npm on its own; its changes ship there in 2.4.0.
 
 **Licence**
 

@@ -9,13 +9,17 @@ any change to the output instead of being screen-captured by hand.
 | `scan.tape` | `contextia scan` on a deploy log, then `contextia redact` | `cli-scan.gif`, `.mp4` |
 | `messy.tape` | a hurried paste: a password in a sentence, `pass word :`, a split key, a Basic header, a key in a link | `cli-messy.gif`, `.mp4` |
 | `proxy.tape` | the proxy between an agent and the API, and what the API actually received | `cli-proxy.gif`, `.mp4` |
+| `reversible.tape` | `proxy --reversible`: the API receives a placeholder and its streamed answer comes back with the real value | `cli-reversible.gif`, `.mp4` |
 | `plugin.tape` | the Claude Code plugin's hook on the input Claude Code gives it: the prompt is blocked | `cli-plugin.gif`, `.mp4` |
+| `verify.tape` | `scan --verify` on old keys: each provider is asked whether its key still works (needs network) | `cli-verify.gif`, `.mp4` |
+| `agent.tape` | the real Claude Code asked to read `.env`: the hook stops the read (needs a logged-in `claude`) | `cli-agent.gif`, `.mp4` |
 
 `setup.tape` is shared: the terminal theme (the site's palette: ink `#111111`, acid `#D9F24A`,
 vermilion `#F0623F`), the font size, and a shell where `contextia` is this checkout's build.
 `samples.mjs` writes the files the tapes show (every value fake, assembled from parts so the
 repository holds no credential-shaped literal). `upstream.mjs` stands in for the model API on
-127.0.0.1:9999 and prints what reached it.
+127.0.0.1:9999 and prints what reached it; asked to stream, it answers in server-sent events and
+repeats the placeholder it was sent.
 
 ## Render
 

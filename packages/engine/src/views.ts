@@ -154,7 +154,7 @@ export function normalized(text: string): Sparse | null {
 // matches the joined token, so a prefix that starts other words (`sk-` in `sk-SK`) costs a
 // look, not a false positive.
 const PREFIX =
-  /sk-|gh[pousr]_|github_pat_|gl[a-z]{2,6}-|xox[abeprs]-|xapp-|AKIA|ASIA|AIza|hf_|npm_|SG\.|[rs]k_(?:live|test)_|whsec_|shp(?:at|ss|ca|pa)_|dop_v1_|pypi-|eyJ/g
+  /sk-|gh[pousr]_|github_pat_|gl[a-z]{2,6}-|xox[abeprs]-|xapp-|AKIA|ASIA|AIza|hf_|npm_|SG\.|[prs]k_(?:live|test)_|whsec_|shp(?:at|ss|ca|pa)_|dop_v1_|pypi-|eyJ/g
 const PREFIX_AT = new RegExp(PREFIX.source, 'y')
 
 function isTokenChar(c: number): boolean {
@@ -176,8 +176,19 @@ function continuation(text: string, i: number): boolean {
   while (j < text.length && isTokenChar(text.charCodeAt(j))) j++
   if (j - i < 4) return false
   if (j < text.length && !/[\s"'`,;)\]}\\]/.test(text[j]!)) return false
+  // A short word with more of its line after a space starts a line of its own (`base64 -d`,
+  // `utf8 text`) more often than it ends a token: the end of one followed by more words is 8
+  // characters or more.
+  let k = j
+  while (text[k] === ' ' || text[k] === '\t') k++
+  if (j - i < 8 && k > j && k < text.length && newlineAt(text, k) === 0) return false
   const piece = text.slice(i, j)
-  return /\d/.test(piece) || (/[a-z]/.test(piece) && /[A-Z]/.test(piece))
+  // An `=` inside the run, not only as base64 padding at its end, makes the line an assignment
+  // (`STRIPE_KEY=sk_live_...` on the line after a key in a .env file), not the rest of a token.
+  if (/=[^=]/.test(piece)) return false
+  // Both cases means a capital after the first character: a word that starts a sentence or a
+  // log line (`Traceback`, `Connecting`) is not the rest of a token.
+  return /\d/.test(piece) || (/[a-z]/.test(piece) && /.[A-Z]/.test(piece))
 }
 
 // A line break is a wrap when the line was long: a terminal, an editor or a mail client wraps at
@@ -269,18 +280,68 @@ function urlRun(text: string, from: number[], to: number[]): Decoded {
   return { text, span: (s, e) => [from[s]!, to[e - 1]!], changes: [], local: [], encoding: 'URL' }
 }
 
+// The text a base64 run encodes, or null when it is bytes, too long, or one case only.
+function decodeText(run: string): string | null {
+  if (run.length > BASE64_MAX || !/[a-z]/.test(run) || !/[A-Z]/.test(run)) return null
+  const decoded = fromBase64(run)
+  return decoded === null || decoded.length < 8 || !PRINTABLE.test(decoded) ? null : decoded
+}
+
+// `base64` writes 76 columns a line and `openssl base64` 64, as a PEM body and a mail attachment
+// are written. Decoded line by line, each line is a piece of the text, and a key in it is cut at
+// every line. A line of 60 or more characters, a multiple of four, with no padding, is wrapped:
+// it goes on with the next line when that holds only base64, indented or not, and is no longer.
+// A shorter or a padded line ends it. Base64 comes in fours, so a line of another length is not
+// part of it (`EOF` after a heredoc).
+const WRAP_MIN = 60
+const NEXT_LINE = /\r?\n[ \t]*([A-Za-z0-9+/_-]+={0,2})(?=\r?\n|$)/y
+
+// Where the wrapped lines that start with the run [start, end) may end, the furthest first: after
+// a shorter last line, when there is one, and after the last full line. A shorter last line can
+// be a word of four letters (`done`), which is why both are given. Empty when it is not wrapped.
+function wrappedEnds(text: string, start: number, end: number): number[] {
+  const width = end - start
+  if (width < WRAP_MIN || width % 4 !== 0) return []
+  let e = end
+  while (text.charCodeAt(e - 1) !== 61) {
+    NEXT_LINE.lastIndex = e
+    const line = NEXT_LINE.exec(text)?.[1]
+    if (line === undefined || line.length > width || line.length % 4 !== 0) break
+    if (line.length < width) return e > end ? [NEXT_LINE.lastIndex, e] : [NEXT_LINE.lastIndex]
+    e = NEXT_LINE.lastIndex
+  }
+  return e > end ? [e] : []
+}
+
 /**
- * Every base64 run that decodes to text, and every URL-encoded run, decoded once, until the
- * budget is spent.
+ * Every base64 run that decodes to text (wrapped lines as one run), and every URL-encoded run,
+ * decoded once, until the budget is spent.
  */
 export function decodedRuns(text: string): Decoded[] {
   const out: Decoded[] = []
   let budget = DECODE_BUDGET
-  for (const [start, end] of base64Runs(text, 16)) {
-    const run = text.slice(start, end)
-    if (run.length > BASE64_MAX || !/[a-z]/.test(run) || !/[A-Z]/.test(run)) continue
-    const decoded = fromBase64(run)
-    if (decoded === null || decoded.length < 8 || !PRINTABLE.test(decoded)) continue
+  const runs = base64Runs(text, 16)
+  // Wrapped lines that are bytes are read line by line, as any other run, and no line inside
+  // them starts another block: each line is looked at once.
+  let looked = 0
+  for (let i = 0; i < runs.length; i++) {
+    const start = runs[i]![0]
+    let end = runs[i]![1]
+    let decoded: string | null = null
+    if (start >= looked) {
+      const ends = wrappedEnds(text, start, end)
+      looked = ends[0] ?? end
+      for (const e of ends) {
+        decoded = decodeText(text.slice(start, e).replace(/\s/g, ''))
+        if (decoded === null) continue
+        end = e
+        // the runs on the lines joined are read as part of them
+        while (i + 1 < runs.length && runs[i + 1]![0] < end) i++
+        break
+      }
+    }
+    decoded ??= decodeText(text.slice(start, end))
+    if (decoded === null) continue
     if (decoded.length > budget) break
     budget -= decoded.length
     out.push(base64Run(decoded, start, end))

@@ -2,11 +2,32 @@ import { api } from './api.js'
 import { getEffectiveSettings, refreshPolicy } from './storage.js'
 import { isLoopbackUrl, postEvents, DEFAULT_STATS_URL, type CxEvent } from './reporter.js'
 import { syncExtraSites } from './sites.js'
+import { opensWelcome } from './first-run.js'
 
 // Service worker. Beyond existing, it batches secret-free catch events from the
 // content scripts and forwards them to an optional LOCAL stats endpoint. If no
 // endpoint is configured (the default), nothing is ever sent: zero network.
-api.runtime.onInstalled.addListener(() => {})
+
+// A first install opens the local welcome page (see first-run.ts for when it does not).
+api.runtime.onInstalled.addListener((details) => {
+  void (async () => {
+    let installType: string | undefined
+    try {
+      installType = (await api.management?.getSelf?.())?.installType
+    } catch {
+      installType = undefined // not offered here: decide from the policy alone
+    }
+    let managed: Record<string, unknown> | null
+    try {
+      managed = (await api.storage.managed.get(null)) as Record<string, unknown>
+    } catch {
+      managed = null // no managed storage, or (Firefox) no policy names the add-on
+    }
+    if (opensWelcome({ reason: details.reason, installType, managed })) {
+      await api.tabs.create({ url: api.runtime.getURL('welcome.html') })
+    }
+  })()
+})
 
 // Sites added beyond the built-in ones (in Options, or by policy) get the content script once the
 // browser has granted access to them. Kept in step whenever a grant or the policy changes.

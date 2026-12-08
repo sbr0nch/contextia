@@ -4,6 +4,7 @@
 //
 //   npm run test:states --workspace @sbr0nch/contextia-extension
 //   node states.mjs --update     # re-approve the fingerprints after a change you meant
+//   node states.mjs --add-new    # approve only screens that have no fingerprint yet
 //
 // Pictures go to the folder in STATES_OUT (default: states-out/, not committed). The
 // fingerprints of the approved pictures (a 64-bit difference hash of each) are in
@@ -24,6 +25,7 @@ const DIST = resolve(here, 'dist')
 const OUT = resolve(process.env.STATES_OUT ?? join(here, 'states-out'))
 const BASELINE = join(here, 'visual-baseline.json')
 const UPDATE = process.argv.includes('--update')
+const ADD_NEW = process.argv.includes('--add-new')
 const TOLERANCE = 10 // bits of 64 that may differ: antialiasing, not layout
 mkdirSync(OUT, { recursive: true })
 
@@ -66,12 +68,14 @@ async function dhash(png) {
 }
 const hamming = (a, b) => [...a].reduce((n, ch, i) => n + (parseInt(ch, 16) ^ parseInt(b[i], 16)).toString(2).replace(/0/g, '').length, 0)
 
-async function capture(name, pg, { expect, minText = 8 } = {}) {
+// `within` names what holds the expected text when it is not the page itself: the extension's
+// own panels in a chat page are in a shadow root, which the page's text does not include.
+async function capture(name, pg, { expect, minText = 8, within = 'body' } = {}) {
   const problems = []
   const errors = pg.__errors ?? []
   await pg.waitForTimeout(350)
   if (errors.length) problems.push(`uncaught error: ${errors[0]}`)
-  const text = (await pg.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  const text = (await pg.locator(within).allInnerTexts().catch(() => [])).join(' ').replace(/\s+/g, ' ').trim()
   if (text.length < minText && !expect) problems.push(`nothing readable on the page (${JSON.stringify(text)})`)
   if (expect && !expect.test(text)) problems.push(`expected text ${expect} not found; page says ${JSON.stringify(text.slice(0, 100))}`)
   const overflow = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -83,8 +87,8 @@ async function capture(name, pg, { expect, minText = 8 } = {}) {
   if (!UPDATE && baseline[name] !== undefined) {
     const d = hamming(h, baseline[name])
     if (d > TOLERANCE) problems.push(`looks different from the approved picture (${d} of 64 bits; allowed ${TOLERANCE})`)
-  } else if (!UPDATE) {
-    problems.push('no approved fingerprint yet: run with --update, then look at the picture')
+  } else if (!UPDATE && !ADD_NEW) {
+    problems.push('no approved fingerprint yet: run with --add-new, then look at the picture')
   }
   const ok = problems.length === 0
   if (!ok) failed++
@@ -178,6 +182,58 @@ try {
     await capture(`chat-too-long-${w}`, pg, { expect: /New chat/ })
     await pg.close()
   }
+
+  // attaching a file in the chat page: the dialog, and the notes that stand in for it
+  const ENV = Buffer.from(`AWS_ACCESS_KEY_ID=${AWS}\nGITHUB_TOKEN=${GH}\nDATABASE_URL=postgres://app:${'S3cr3t' + 'Passw0rd'}@db.internal:5432/app\n`)
+  const file = (name, buffer, mimeType = 'text/plain') => ({ name, mimeType, buffer })
+  const attach = async (w, h, files) => {
+    const p = await ctx.newPage()
+    p.__errors = []
+    p.on('pageerror', (e) => p.__errors.push(e.message))
+    await p.setViewportSize({ width: w, height: h })
+    await p.route('**/*', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="en"><head><title>chat</title><meta name="viewport" content="width=device-width"></head><body style="margin:0;font:15px system-ui;background:#fff;color:#111"><main style="max-width:640px;margin:40px auto;padding:0 16px"><h1>New chat</h1><textarea aria-label="Message" style="width:100%;height:90px"></textarea><input type="file" multiple aria-label="Attach files"></main></body></html>' }))
+    await p.goto('https://claude.ai/', { waitUntil: 'domcontentloaded' })
+    await p.waitForTimeout(500)
+    await p.setInputFiles('input[type=file]', files)
+    await p.waitForTimeout(600)
+    return p
+  }
+  await set({ mode: 'warn' })
+  for (const [w, h] of [[390, 700], [1280, 720]]) {
+    pg = await attach(w, h, [file('.env', ENV, '')])
+    await capture(`chat-file-dialog-${w}`, pg, { expect: /\.env contains 3 secrets/, within: '.cx-modal' })
+    await pg.close()
+  }
+  await set({ mode: 'block' })
+  pg = await attach(1280, 720, [file('notes.txt', Buffer.from('Meeting moved to ten.\n')), file('.env', ENV, ''), file('deploy.log', Buffer.from(`retry with ${AWS}\n`))])
+  await capture('chat-file-dialog-block-1280', pg, { expect: /2 files with secrets/i, within: '.cx-modal' })
+  await pg.close()
+  pg = await attach(1280, 720, [file('huge.log', Buffer.alloc(11 * 1024 * 1024, 'log line\n'))])
+  await capture('chat-file-not-attached-1280', pg, { expect: /Not attached: huge\.log is larger than 10 MB/, within: '.cx-note.cx-on' })
+  await pg.close()
+  await set({ mode: 'auto-redact' })
+  pg = await attach(1280, 720, [file('.env', ENV, '')])
+  await capture('chat-file-redacted-notice-1280', pg, { expect: /Attached a redacted copy of \.env: 3 secrets replaced/, within: '.cx-note.cx-on' })
+  await pg.close()
+
+  // the welcome page a first install opens
+  await reset()
+  for (const [w, h] of [[390, 800], [1280, 800]]) {
+    pg = await extPage('welcome.html', w, h)
+    await capture(`welcome-${w}`, pg, { expect: /catches API keys/ })
+    await pg.close()
+  }
+  pg = await extPage('welcome.html', 1280, 800)
+  await pg.getByRole('button', { name: 'Fill in an example' }).click()
+  await pg.locator('#cx-try-out').scrollIntoViewIfNeeded()
+  await capture('welcome-try-it-1280', pg, { expect: /2 secrets found/i })
+  await pg.close()
+
+  // the settings page's suggested AI chats
+  pg = await extPage('options.html', 768, 900)
+  await pg.locator('.cx-suggest').scrollIntoViewIfNeeded()
+  await capture('options-suggested-sites-768', pg, { expect: /More AI chats/ })
+  await pg.close()
 } finally {
   await sw.evaluate(() => chrome.storage.local.clear()).catch(() => {})
   await close()
@@ -186,6 +242,10 @@ try {
 if (UPDATE) {
   writeFileSync(BASELINE, JSON.stringify(fingerprints, null, 2) + '\n')
   console.log(`wrote ${Object.keys(fingerprints).length} fingerprints to visual-baseline.json: look at ${OUT} before committing them`)
+} else if (ADD_NEW) {
+  const added = Object.keys(fingerprints).filter((name) => baseline[name] === undefined)
+  writeFileSync(BASELINE, JSON.stringify({ ...baseline, ...Object.fromEntries(added.map((name) => [name, fingerprints[name]])) }, null, 2) + '\n')
+  console.log(`added ${added.length} fingerprints to visual-baseline.json (${added.join(', ') || 'none'}): look at those pictures in ${OUT} before committing them`)
 }
 const line = '-'.repeat(70)
 console.log(`\n${line}\nScreens and states\n${line}`)

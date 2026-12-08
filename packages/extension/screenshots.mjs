@@ -3,7 +3,7 @@
 //   npm run screenshots --workspace @sbr0nch/contextia-extension
 //
 // Two kinds of output:
-//   docs/store-assets/   1-5 *.jpg at 1280x800 (Chrome Web Store, Firefox AMO, Edge
+//   docs/store-assets/   1-6 *.jpg at 1280x800 (Chrome Web Store, Firefox AMO, Edge
 //                        Add-ons all take this size), promo-small 440x280, promo-marquee
 //                        1400x560. Paper-and-ink frames with one real capture each.
 //   docs/media/ext-*.png the raw captures at 2x, for the website and the README.
@@ -59,6 +59,8 @@ const CHAT = `<!doctype html>
   #prompt p { margin:0 }
   .send { width:34px; height:34px; flex:0 0 34px; border-radius:9px; border:0; background:#1c1c1e;
           color:#FFFFFF; font-size:16px }
+  .attach { width:34px; height:34px; flex:0 0 34px; border-radius:9px; border:1px solid #DCDCD7; background:#FFFFFF;
+            font-size:17px; color:#3a3a3e }
 </style></head>
 <body>
   <header>New chat</header>
@@ -68,10 +70,13 @@ const CHAT = `<!doctype html>
       <div class="turn bot">Paste the deploy output and the config it reads, and I'll go through it.</div>
     </div>
     <div class="composer">
+      <button class="attach" id="attach" aria-label="Attach a file">&#128206;</button>
+      <input type="file" id="pick" hidden>
       <div id="prompt" contenteditable="true" role="textbox" aria-label="Message"></div>
       <button class="send" aria-label="Send">&#8593;</button>
     </div>
   </main>
+  <script>document.getElementById('attach').addEventListener('click', () => document.getElementById('pick').click())</script>
 </body></html>`
 
 // Assembled from parts so this file holds no complete credential-shaped literal.
@@ -84,6 +89,15 @@ const SAMPLE = [
   j('AWS_ACCESS_KEY_ID=', 'AKIAIOSFODNN7', 'EXAMPLE'),
   j('STRIPE_KEY=', 'sk_', 'live_', '51Hx9QaK2mZt7RwLp4Vn8Ce3Bj6Ud0Fy'),
   'Error: 403 Forbidden while pushing the image',
+].join('\n')
+
+const ENV_FILE = [
+  '# payments service, staging',
+  j('DATABASE_URL=postgres://payments:', 'Rk7vQ2', 'mX9pL4t', '@db.staging.internal:5432/payments'),
+  j('STRIPE_SECRET_KEY=', 'sk_', 'live_', '51Hx7vR2mN8pL4kT9wZ3bY6cH1dF5gJ0aE2iU7oS4nM8rV1xC3'),
+  j('AWS_ACCESS_KEY_ID=', 'AKIAIOSFODNN7', 'EXAMPLE'),
+  'PORT=8080',
+  '',
 ].join('\n')
 
 // Fill the composer the way the real editors hold text: one <p> per line (ProseMirror,
@@ -223,6 +237,17 @@ async function main() {
     await page.waitForTimeout(900)
 
     console.log('contextia: capturing')
+    // First, with the composer empty: a .env attached to the chat, held, with the choice of a
+    // redacted copy.
+    const chooser = page.waitForEvent('filechooser')
+    await page.locator('#attach').click()
+    await (await chooser).setFiles({ name: 'payments.env', mimeType: 'text/plain', buffer: Buffer.from(ENV_FILE) })
+    await page.getByRole('button', { name: 'Attach a redacted copy' }).waitFor({ timeout: 10000 })
+    await page.waitForTimeout(500)
+    const files = await view(page, join(MEDIA, 'ext-file-dialog.png'))
+    await page.getByRole('button', { name: "Don't attach" }).click()
+    await page.waitForTimeout(300)
+
     await type(page, SAMPLE)
     const composer = page.locator('.composer')
     const indicator = page.locator('.cx-indicator')
@@ -284,6 +309,11 @@ async function main() {
       body: 'Warn, redact before sending, or block. Add your own values and patterns. Switch on card, IBAN and ID checks when you need them.',
       shot: options, logo, shotStyle: 'left:540px; top:122px; width:676px',
     }), S, join(STORE, '5-settings.jpg'))
+    await render(composer2, frame({
+      title: 'Files <span class="mark">too.</span>',
+      body: 'A .env, a log or a config attached to the chat is read on your machine first. Attach a redacted copy, the original, or nothing.',
+      shot: files, logo, shotStyle: right,
+    }), S, join(STORE, '6-files.jpg'))
 
     await render(composer2, `<!doctype html><html><head><meta charset="utf-8">${FONTS}<style>${BASE_CSS}
       html,body { background:#111111; color:#F7F7F4 }

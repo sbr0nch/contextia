@@ -50,6 +50,8 @@ export const privateKeyPartial: Detector = {
     positives: [
       `-----BEGIN RSA PRIVATE KEY-----\n${body(2, 'M')}`,
       `-----BEGIN OPENSSH PRIVATE KEY-----\n${body(3, 'b')}\nb3BlbnNzaC1rZXk`,
+      // cut off, and a whole key pasted after it: the whole one's END does not end the cut one
+      `-----BEGIN RSA PRIVATE KEY-----\n${body(2, 'M')}\n$ cat b.pem\n-----BEGIN EC PRIVATE KEY-----\n${body(1, 'N')}\n-----END EC PRIVATE KEY-----`,
     ],
     negatives: [
       `-----BEGIN RSA PRIVATE KEY-----\n${body(2, 'M')}\n-----END RSA PRIVATE KEY-----`, // whole: private_key's

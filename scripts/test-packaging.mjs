@@ -14,7 +14,7 @@
 // So this packs the tarballs, installs them somewhere with no workspace to fall
 // back on, and imports them by name.
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
@@ -39,6 +39,9 @@ try {
   // committed copy must be what a build produces now.
   const vendor = join(root, 'plugins/contextia/vendor/engine.js')
   const committedBundle = readFileSync(vendor)
+  // The same holds for the read guard's bundle, vendor/hook.js, built from the CLI's hook code.
+  const vendorHook = join(root, 'plugins/contextia/vendor/hook.js')
+  const committedHook = readFileSync(vendorHook)
 
   // Build, then pack exactly what publish would send.
   npm(['run', 'build'], root)
@@ -47,6 +50,12 @@ try {
     current,
     'the plugin bundle (vendor/engine.js) is the current engine',
     current ? '' : 'stale: run `npm run build` and commit plugins/contextia/vendor/engine.js',
+  )
+  const hookCurrent = Buffer.compare(committedHook, readFileSync(vendorHook)) === 0
+  record(
+    hookCurrent,
+    'the plugin read guard bundle (vendor/hook.js) is the current hook code',
+    hookCurrent ? '' : 'stale: run `npm run build` and commit plugins/contextia/vendor/hook.js',
   )
   for (const pkg of ['packages/engine', 'packages/cli']) {
     npm(['pack', '--pack-destination', box], join(root, pkg))
@@ -137,6 +146,21 @@ console.log('ok ' + detectors.length)
     record(/\d+\.\d+\.\d+/.test(out), 'the CLI bin runs when installed', out.trim())
   } catch (e) {
     record(false, 'the CLI bin runs when installed', String(e.stderr ?? e.message).split('\n')[0])
+  }
+
+  // `contextia hook` loads its code from dist/chunks, which the package must ship. A coding
+  // agent runs it on every prompt: a prompt with AWS's example key must be blocked.
+  try {
+    const installed = JSON.parse(readFileSync(join(app, 'node_modules', '@sbr0nch', 'contextia', 'package.json'), 'utf8'))
+    const binFile = typeof installed.bin === 'string' ? installed.bin : installed.bin.contextia
+    const bin = join(app, 'node_modules', '@sbr0nch', 'contextia', binFile)
+    const input = JSON.stringify({ hook_event_name: 'UserPromptSubmit', cwd: app, prompt: 'deploy AKIAIOSFODNN7EXAMPLE now' })
+    const r = spawnSync(process.execPath, [bin, 'hook', 'claude'], { cwd: app, input, encoding: 'utf8' })
+    const ok = r.status === 2 && /"decision":"block"/.test(r.stdout) && !r.stdout.includes('AKIAIOSFODNN7EXAMPLE')
+    const detail = ok ? '' : `exit ${r.status}: ${String(r.stderr || r.stdout).split('\n')[0]}`
+    record(ok, 'the installed CLI answers a coding agent hook and blocks a secret', detail)
+  } catch (e) {
+    record(false, 'the installed CLI answers a coding agent hook and blocks a secret', String(e.message).split('\n')[0])
   }
 } finally {
   rmSync(box, { recursive: true, force: true })

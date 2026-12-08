@@ -12,9 +12,11 @@ import { isAboutWord, isKeyboardMash, isSecretName, isSecretValue, minLengthFor 
 //
 // Spacing is tolerated: `API_KEY = value`, `password : value`, `api key: value`, `pass word: value`.
 
+// The words of a compound may be joined by a dot, as Java properties and Spring write them:
+// `stripe.api.key`, `aws.secret.access.key`.
 const KEYWORD =
-  'pass(?:[ _-]?word|wd|phrase|code)?|pwd|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|auth[ _-]?key|' +
-  'signing[ _-]?key|encryption[ _-]?key|master[ _-]?key|client[ _-]?secret|credentials?|salt'
+  'pass(?:[ _-]?word|wd|phrase|code)?|pwd|secret|token|api[ _.-]?key|access[ _.-]?key|private[ _.-]?key|auth[ _.-]?key|' +
+  'signing[ _.-]?key|encryption[ _.-]?key|master[ _.-]?key|client[ _.-]?secret|credentials?|salt'
 const NAME = `[A-Za-z0-9_.-]{0,40}(?:${KEYWORD})[A-Za-z0-9_.-]{0,40}`
 // The name starts where an identifier can start; a lookbehind, so the regex only tries the
 // positions that begin a name and stays linear on keyword-dense text (`tokentoken...`).
@@ -51,6 +53,19 @@ function isCodeAssignment(text: string, nameStart: number, separator: string, va
   // would cost the whole text on every match in text without line breaks)
   return nameStart > 0 && text[nameStart - 1] !== '\n'
 }
+
+// `pass` and `pw` alone say little (`pass: 3` in a test report), so isSecretName wants a qualifier
+// (`db_pass`). Right after a user name they are the password: `{ user: 'app', pass: '...' }`, the
+// way nodemailer and many JSON configs write it.
+const BARE_PASS = /^(?:pass|pw)$/i
+const USER_BEFORE = /(?:^|[^\w-])["']?(?:user(?:name)?|login)["']?[ \t]{0,3}[:=]/i
+
+function isPasswordAfterUser(text: string, nameStart: number, name: string): boolean {
+  return BARE_PASS.test(name) && USER_BEFORE.test(text.slice(Math.max(0, nameStart - 120), nameStart))
+}
+
+// A .netrc entry: `machine api.acme.io login deploy password ...`, on one line or several.
+const NETRC = /\b(?:machine[ \t]+[^\s]{1,253}|default)\s{1,40}login[ \t]+[^\s]{1,256}\s{1,40}password[ \t]+([^\s]{1,256})/g
 
 // "Next page token: ...": in a phrase, the word just before the name says what it is.
 function isAboutTheSecret(text: string, nameStart: number): boolean {
@@ -115,7 +130,7 @@ export const secretAssignment: Detector = {
         const at = spanStart + m.index!
         const before = text[at - 1]
         if (before === '?' || before === '&') continue // a URL parameter: url_credential_param's
-        if (!isSecretName(m[2]!) || isAboutTheSecret(text, at)) continue
+        if (!(isSecretName(m[2]!) || isPasswordAfterUser(text, at + m[1]!.length, m[2]!)) || isAboutTheSecret(text, at)) continue
         const bare = m[7]
         // {"token": TEST_DATA_BASE64}: a quoted name with a bare identifier is a dict entry holding a variable
         if (m[1] !== '' && bare !== undefined && /^[A-Za-z_$][\w$]*$/.test(bare)) continue
@@ -135,6 +150,10 @@ export const secretAssignment: Detector = {
       // a salt may hold spaces; the rest of the checks still apply
       if (!isSecretName(m[2]!) || !(isWordPressSalt(m[2]!, value) || holdsSecret(m[2]!, value.replace(/ /g, '_')))) continue
       push(out, m.index! + m[0].length - value.length - 1, value)
+    }
+    for (const m of text.matchAll(NETRC)) {
+      const value = m[1]!
+      if (holdsSecret('password', value)) push(out, m.index! + m[0].length - value.length, value)
     }
     for (const m of text.matchAll(XML)) {
       if (!isSecretName(m[1]!) || !holdsSecret(m[1]!, m[2]!)) continue
@@ -167,6 +186,11 @@ export const secretAssignment: Detector = {
       'password: Tr5x9ab&Q2vault', // an ampersand inside an unquoted password
       `define( 'AUTH_KEY', '[${'#zh8>fB^'.repeat(7)}.|j2.0<' );`, // a WordPress salt that starts like a placeholder
       `define('NONCE_SALT', 'u@g#~4DJ${'%(z@^y=&'.repeat(7)}');`, // and one that holds `%(`
+      'stripe.api.key=Zk3pQ9wLx7Rt2Vb8Nc4M', // Java properties, the words joined by dots
+      "auth: { user: 'ops@acme.io', pass: 'Tr5x9abQ2' }", // nodemailer
+      '{"user": "app", "pass": "Tr5x9!abQ"}',
+      'machine db.acme.io login deploy password Tr5x9abQ2', // .netrc
+      'machine api.acme.io\n  login deploy\n  password Tr5x9abQ2',
     ],
     negatives: [
       '"max_tokens": 4096', // a count
@@ -210,6 +234,8 @@ export const secretAssignment: Detector = {
       "define( 'AUTH_KEY',         'put your unique phrase here' );", // wp-config-sample.php
       `define( 'AUTH_KEY', '[${'x'.repeat(62)}]' );`, // filler of the right length
       `define( 'WP_CACHE_KEY_SALT', '[${'#zh8>fB^'.repeat(7)}.|j2.0<' );`, // not one of the eight names
+      '{"user": "app", "pass": true}',
+      'machine api.acme.io login deploy password $NETRC_PASSWORD', // a variable
     ],
   },
 }

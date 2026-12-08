@@ -1,7 +1,8 @@
 # contextia scan on a deploy log: every secret, on its line, masked. Then the clean copy.
 Output docs/media/cli-scan.gif
 Output docs/media/cli-scan.mp4
-# VHS reads Set only before the first action: the height goes before the shared setup.
+# VHS reads Set only before the first action: the size goes before the shared setup.
+Set Width 1200
 Set Height 620
 Source docs/tapes/setup.tape
 

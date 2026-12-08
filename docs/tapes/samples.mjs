@@ -42,3 +42,22 @@ writeFileSync('hook-input.json', JSON.stringify({
   hook_event_name: 'UserPromptSubmit',
   prompt: j('deploy fails, env: DATABASE_URL=postgres://deploy:', 'Tr0ub4dor-77', '@db:5432/app'),
 }, null, 2) + '\n')
+
+// A project's .env, for the agent tape: a coding agent asked to read it.
+writeFileSync('.env', [
+  '# local settings for the payments service',
+  j('DATABASE_URL=postgres://app:', 'Rk7vQ2', 'mX9pL4t', '@db.internal:5432/payments'),
+  j('STRIPE_SECRET_KEY=', 'sk_', 'live_', '51Hx7vR2mN8pL4kT9wZ3bY6cH1dF5gJ0aE2iU7oS4nM8rV1xC3qW9eT6yB5uK2jA0lP7'),
+  'APP_PORT=3000',
+  '',
+].join('\n'))
+
+// Keys found in an old repository, for the verify tape: is any of them still good?
+writeFileSync('old-keys.env', [
+  j('STRIPE_SECRET_KEY=', 'sk_', 'live_', '51Qm8vR2nX4pL7kT9wZ3bY6cH1dF5gJ0aE2iU7oS4nM8rV1xC3qW9eT6yB5uK2jA0lP9'),
+  j('HF_TOKEN=', 'hf_', 'Qx7vR2mN8pL4kT9wZ3bY6cH1dF5gJ0aE2i'),
+  j('ANTHROPIC_API_KEY=', 'sk-ant-', 'api03-', 'Qx7vR2mN8pL4kT9wZ3bY6cH1dF5gJ0aE2iU7oS4nM8rV1xC3qW9eT6yB5uK2jA0lP7hG4fD1sZ8Qx7vR2mN8pL4kT9w-ZAAAAAA'),
+  j('SLACK_BOT_TOKEN=', 'xox', 'b-', '2187364519-4810293847561-', 'Kx7vR2mN8pL4kT9wZ3bY6cH1'),
+  j('PRIVATE_NOTE_TOKEN=', 'f3a9c2e7b1d84f60', '9e2a7c5b3d1f8e04'),
+  '',
+].join('\n'))

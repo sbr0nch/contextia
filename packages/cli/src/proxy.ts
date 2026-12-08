@@ -10,6 +10,9 @@ import {
 import { detectAll, configFor as scanConfigFor } from './core.js'
 import { styleFor } from './style.js'
 import { childPath, indexJson, patchJson, patchSpans, type JsonIndex } from './json.js'
+import { detokenize, streamRestorer, type Framing, type StreamRestorer } from './restore.js'
+
+export { detokenize, restoreStream } from './restore.js'
 
 export type ProxyMode = 'warn' | 'redact' | 'block'
 export type { CustomRules }
@@ -276,6 +279,19 @@ export function configFor(all?: boolean, personal?: boolean): Config {
 }
 
 /**
+ * The placeholder for a value in this request's vault: the one it already has, or the next.
+ * The same key in the person's message and in the agent's own earlier tool call is then one
+ * placeholder. Numbered apart, the model took them for two values and rewrote a file it had
+ * written correctly. It does learn which redacted values are equal, and nothing else.
+ */
+export function placeholder(vault: Map<string, string>, value: string): string {
+  for (const [t, v] of vault) if (v === value) return t
+  const t = `⟨cx:${vault.size + 1}⟩`
+  vault.set(t, value)
+  return t
+}
+
+/**
  * Scan and, in redact mode, rewrite the user text in place. When a `vault` is
  * given (reversible mode), each secret is replaced with a unique token and the
  * token→original mapping is recorded, so the LLM's response can be restored.
@@ -301,11 +317,7 @@ export function processPayload(
       if (mode === 'redact') {
         let out = vault
           ? redact(text, found, {
-              token: (f) => {
-                const t = `⟨cx:${vault.size + 1}⟩`
-                vault.set(t, f.match)
-                return t
-              },
+              token: (f) => placeholder(vault, f.match),
             })
           : redact(text, found)
         if (signature && node.prose && !noted) {
@@ -349,11 +361,7 @@ export function processEveryString(
           found,
           vault
             ? {
-                token: (f) => {
-                  const t = `⟨cx:${vault.size + 1}⟩`
-                  vault.set(t, f.match)
-                  return t
-                },
+                token: (f) => placeholder(vault, f.match),
               }
             : undefined,
         ),
@@ -390,11 +398,7 @@ export function processKeys(
             ? null
             : vault
               ? redact(tok.key, found, {
-                  token: (f) => {
-                    const t = `⟨cx:${vault.size + 1}⟩`
-                    vault.set(t, f.match)
-                    return t
-                  },
+                  token: (f) => placeholder(vault, f.match),
                 })
               : redact(tok.key, found)
       }
@@ -403,110 +407,6 @@ export function processKeys(
     if (redacted !== null) edits.set(tok.start, redacted)
   }
   return { findings, edits }
-}
-
-/**
- * Restore original values in the LLM's response (reversible mode).
- *
- * `jsonEscaped` is for a reply that is JSON, or SSE lines of JSON: the token sits
- * inside a JSON string, so a value with a newline, a quote or a backslash has to
- * go back escaped or the reply stops parsing.
- */
-export function detokenize(text: string, vault: Map<string, string>, jsonEscaped = false): string {
-  let out = text
-  for (const [token, original] of vault) {
-    const value = jsonEscaped ? JSON.stringify(original).slice(1, -1) : original
-    out = out.split(token).join(value)
-  }
-  return out
-}
-
-/**
- * Restore originals in a streamed (SSE) reply.
- *
- * A model streams its answer in small deltas and a placeholder is a few tokens long, so
- * it can arrive cut across events. Each text delta is a string at the same place in its
- * event, so the strings at one path are joined in order, the placeholders found in the
- * joined text, and the value written where the placeholder began (the rest of the
- * placeholder is removed from the deltas it was cut into). Events that need no change
- * are left byte for byte; the value goes back JSON-escaped, so every event stays valid.
- */
-export function restoreStream(input: string, vault: Map<string, string>): string {
-  // a byte order mark before the first event is not part of any line's text
-  const bom = input.startsWith('\uFEFF') ? '\uFEFF' : ''
-  const text = bom ? input.slice(1) : input
-  const lines = text.split('\n')
-  type Piece = { line: number; path: string; value: string }
-  const indexes = new Map<number, { payload: string; index: NonNullable<ReturnType<typeof indexJson>>; prefix: string }>()
-  const groups = new Map<string, Piece[]>()
-  lines.forEach((l, i) => {
-    const prefix = l.startsWith('data: ') ? 'data: ' : l.startsWith('data:') ? 'data:' : null
-    const payload = prefix === null ? '' : l.slice(prefix.length)
-    const index = prefix === null ? null : indexJson(payload)
-    if (!index || prefix === null) {
-      lines[i] = detokenize(l, vault, true) // not a JSON event: a whole placeholder in it is still restored
-      return
-    }
-    indexes.set(i, { payload, index, prefix })
-    for (const [path, tok] of index.strings) {
-      const raw = payload.slice(tok.start, tok.end)
-      const value = JSON.parse(raw) as string
-      const list = groups.get(path)
-      if (list) list.push({ line: i, path, value })
-      else groups.set(path, [{ line: i, path, value }])
-    }
-  })
-
-  const edits = new Map<number, Map<string, string>>()
-  for (const pieces of groups.values()) {
-    const joined = pieces.map((p) => p.value).join('')
-    const found = [...joined.matchAll(/⟨cx:\d+⟩/g)].filter((m) => vault.has(m[0]))
-    if (found.length === 0) continue
-    const starts: number[] = []
-    let at = 0
-    for (const p of pieces) {
-      starts.push(at)
-      at += p.value.length
-    }
-    const pieceAt = (pos: number): number => {
-      let k = pieces.length - 1
-      while (k > 0 && starts[k]! > pos) k--
-      return k
-    }
-    // the fragments of a tool call's input join into JSON text, so the value goes in escaped once more
-    const asText = pieces[0]!.path.endsWith('\u0000partial_json') ? (v: string) => JSON.stringify(v).slice(1, -1) : (v: string) => v
-    const out = pieces.map(() => '')
-    const keep = (from: number, to: number): void => {
-      // text that stays, assigned back to the piece each character came from
-      let pos = from
-      while (pos < to) {
-        const k = pieceAt(pos)
-        const end = Math.min(to, starts[k]! + pieces[k]!.value.length)
-        out[k] += joined.slice(pos, end)
-        pos = end
-      }
-    }
-    let cursor = 0
-    for (const m of found) {
-      const s0 = m.index!
-      keep(cursor, s0)
-      out[pieceAt(s0)] += asText(vault.get(m[0])!)
-      cursor = s0 + m[0].length
-    }
-    keep(cursor, joined.length)
-    pieces.forEach((p, k) => {
-      if (out[k] === p.value) return
-      let m = edits.get(p.line)
-      if (!m) edits.set(p.line, (m = new Map()))
-      m.set(p.path, out[k]!)
-    })
-  }
-
-  for (const [i, m] of edits) {
-    const { payload, index, prefix } = indexes.get(i)!
-    lines[i] = prefix + patchJson(payload, index, m)
-  }
-  return bom + lines.join('\n')
 }
 
 export function resolveUpstream(url: string, configured?: string): string {
@@ -805,7 +705,11 @@ async function handle(
   }
   headers['accept-encoding'] = 'identity'
 
-  const init: RequestInit = { method: req.method ?? 'GET', headers }
+  // The upstream call is cancelled when the client goes away, so a reply nobody reads is not
+  // left open. After a reply has been sent in full, cancelling changes nothing.
+  const abort = new AbortController()
+  res.on('close', () => abort.abort())
+  const init: RequestInit = { method: req.method ?? 'GET', headers, signal: abort.signal }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     ;(init as { body?: unknown }).body = body
   }
@@ -813,6 +717,7 @@ async function handle(
   try {
     upstreamRes = await fetch(upstream + path, init)
   } catch (e) {
+    if (res.destroyed) return
     res.writeHead(502, { 'content-type': 'application/json' })
     // fetch reports every network failure as "fetch failed"; the reason is on the cause
     const cause = (e as { cause?: { code?: string; message?: string } }).cause
@@ -826,27 +731,58 @@ async function handle(
     if (key !== 'content-encoding' && key !== 'content-length') outHeaders[key] = value
   })
 
-  // Reversible mode: buffer the response and restore the originals so the LLM's
-  // answer is usable. (Trades streaming for round-trip restoration.)
+  // Reversible mode: put the originals back so the LLM's answer is usable. A streamed reply is
+  // restored as it arrives (restore.ts); any other reply is read whole, then restored.
+  let restorer: StreamRestorer | undefined
   if (vault && vault.size > 0) {
     const type = upstreamRes.headers.get('content-type') ?? ''
-    const body = await upstreamRes.text()
-    const restored = /event-stream/i.test(type) ? restoreStream(body, vault) : detokenize(body, vault, /json/i.test(type))
-    res.writeHead(upstreamRes.status, outHeaders)
-    res.end(restored)
-    return
+    const framing: Framing | null = /event-stream/i.test(type) ? 'sse' : /json/i.test(type) && /:streamGenerateContent\b/.test(path) ? 'json-array' : null
+    if (framing === null) {
+      const text = await upstreamRes.text()
+      res.writeHead(upstreamRes.status, outHeaders)
+      res.end(detokenize(text, vault, /json/i.test(type)))
+      return
+    }
+    restorer = streamRestorer(vault, framing)
   }
 
   res.writeHead(upstreamRes.status, outHeaders)
-  if (upstreamRes.body) {
-    // Stop reading upstream the moment the client goes away, rather than
-    // draining a response nobody is listening to.
-    for await (const chunk of upstreamRes.body as unknown as AsyncIterable<Uint8Array>) {
-      if (res.destroyed) return
-      res.write(chunk)
+  await relay(upstreamRes.body, res, restorer)
+}
+
+/** Resolves when the client can take more, or has gone. */
+function drained(res: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      res.off('drain', done)
+      res.off('close', done)
+      resolve()
+    }
+    res.on('drain', done)
+    res.on('close', done)
+  })
+}
+
+/**
+ * Pass the upstream's reply on as it arrives, restored when there is a restorer. The next chunk
+ * is read only once the client has taken the last one, so a slow client slows the upstream down
+ * instead of filling the proxy's memory.
+ */
+async function relay(body: ReadableStream<Uint8Array> | null, res: ServerResponse, restorer: StreamRestorer | undefined): Promise<void> {
+  if (body) {
+    try {
+      for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+        if (res.destroyed) return
+        const out = restorer ? restorer.push(chunk) : chunk
+        if (out.length > 0 && !res.write(out)) await drained(res)
+      }
+    } catch (e) {
+      // the upstream failed partway: what it sent before that still goes out, restored
+      if (restorer && !res.destroyed) res.write(restorer.end())
+      throw e
     }
   }
-  if (!res.destroyed) res.end()
+  if (!res.destroyed) res.end(restorer?.end() ?? '')
 }
 
 // Brand loading/live mark: the two masked dots pulsing between brackets.
@@ -914,12 +850,12 @@ export function startProxy(opts: ProxyOptions): Server {
     const st = styleFor(process.stderr)
     if (st.on) {
       process.stderr.write(
-        `${st.chip()} ${st.dim('proxy')} ${st.bold(`http://localhost:${opts.port}`)} ${st.dim(`→ ${opts.upstream ?? 'auto (anthropic/openai)'} · mode ${opts.mode}`)}\n` +
+        `${st.chip()} ${st.dim('proxy')} ${st.bold(`http://localhost:${opts.port}`)} ${st.dim(`→ ${opts.upstream ?? 'auto (anthropic/openai)'} · mode ${opts.mode}${opts.reversible && opts.mode === 'redact' ? ', reversible' : ''}`)}\n` +
           `${st.dim('point your agent at it')}  ANTHROPIC_BASE_URL=http://localhost:${opts.port} ${st.dim('(or OPENAI_BASE_URL)')}\n` +
           `${st.dim('live stats            ')}  http://localhost:${opts.port}/__contextia\n`,
       )
     } else process.stderr.write(
-      `contextia proxy: http://localhost:${opts.port} -> ${opts.upstream ?? 'auto (anthropic/openai)'}  mode=${opts.mode}\n` +
+      `contextia proxy: http://localhost:${opts.port} -> ${opts.upstream ?? 'auto (anthropic/openai)'}  mode=${opts.mode}${opts.reversible && opts.mode === 'redact' ? ' reversible' : ''}\n` +
         `point your agent at it:  ANTHROPIC_BASE_URL=http://localhost:${opts.port}  (or OPENAI_BASE_URL)\n` +
         `live stats:              http://localhost:${opts.port}/__contextia\n`,
     )

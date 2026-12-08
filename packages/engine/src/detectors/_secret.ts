@@ -5,7 +5,16 @@
 
 // What documentation and templates put where the secret will go.
 const PLACEHOLDER =
-  /^(?:[$<{[%*.]|your|my[_-]|nil$|null$|none$|true$|false$|undefined$)|x{4}|example|dummy|placeholder|change_?me|replace|redacted|sample/i
+  /^(?:[$<{[%*.]|your|my[_-]|nil$|null$|none$|true$|false$|undefined$)|example|dummy|placeholder|change_?me|replace|redacted|sample/i
+// A run of x's written for a secret is in one case (`sk-xxxx`, `ghp_XXXX`). Four x's in mixed case
+// come up in random base64 about once in a million characters, in a JWT's signature or a long
+// key, and those are secrets.
+const X_RUN = /xxxx|XXXX/
+
+/** True when `value` is what documentation or a template writes where a secret goes. */
+export function isPlaceholder(value: string): boolean {
+  return PLACEHOLDER.test(value) || X_RUN.test(value)
+}
 
 // Template syntax anywhere in the value: `${TOKEN}`, `{{ vault.pw }}`, `%(pw)s`, `#{pw}`, `%s`.
 const TEMPLATE = /\$\{|\{\{|%\(|#\{|%[sd]\b/
@@ -29,8 +38,21 @@ const NUMBERED = /^[A-Za-z]?[\d.:_-]+$/
 // An escaped byte string from generated code: `\x01*\x12\xc1`.
 const ESCAPES = /\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}/
 
-// Credentials printed in RFCs and vendor docs, copied into countless READMEs and tests.
-const DOC_EXAMPLES = /s6BhdRkqt3|gX1fBat3bV|2YotnFZFEjr1zCsicMWpAA|tGzv3JOkF0XG5Qx2TlKWIA|mF_9\.B5f-4\.1JqM|SplxlOBeZQQYbYS6WxSbIA|AKIAIOSFODNN7EXAMPLE|wJalrXUtnFEMI\/K7MDENG/
+// Credentials printed in RFCs and vendor docs, copied into countless READMEs and tests. The last
+// two are the test keys in Stripe's API reference (secret and publishable).
+const DOC_EXAMPLES =
+  /s6BhdRkqt3|gX1fBat3bV|2YotnFZFEjr1zCsicMWpAA|tGzv3JOkF0XG5Qx2TlKWIA|mF_9\.B5f-4\.1JqM|SplxlOBeZQQYbYS6WxSbIA|AKIAIOSFODNN7EXAMPLE|wJalrXUtnFEMI\/K7MDENG|4eC39HqLyjWDarjtT1zdp7dc|TYooMQauvdEDq54NiTphI7jx/
+
+// The passwords test setups and default installs use: one of these words, then digits or nothing
+// (`test1234`, `admin123`, `qwerty123`, `welcome1`, `password1`). A test's compose file or a
+// tutorial sets them, and a value anyone would try first is no secret to leak. A value that only
+// starts with one (`test1234Zk9`) is someone's choice and stays.
+const DEFAULT_PASSWORD = /^(?:test(?:ing)?|demo|admin|root|guest|user|default|qwerty|letmein|welcome|dev|local|pass(?:word)?|secret|changeme)\d{0,8}$/i
+
+/** True when `value` is a test or default password: a common word and digits. */
+export function isDefaultPassword(value: string): boolean {
+  return DEFAULT_PASSWORD.test(value)
+}
 
 // A URL is not a secret by itself; credentials inside one are db_connection_string's.
 const URL = /^[a-z][a-z0-9+.-]*:\/\//i
@@ -47,6 +69,26 @@ const BASE64ISH = /^(?=.{16})[A-Za-z0-9+/]+={0,2}$/
 // `_step18.value`, `config.api.key`, `api.example.com`. A JWT has the same dotted shape and is not one.
 const MEMBER_CHAIN = /^[A-Za-z_$#][\w$#]*(?:\??\.#?[A-Za-z_$][\w$]*)+$/
 
+// Random bytes in base64 hold a `/` as often as any other character, so a key with two of them
+// reads like a path (`E/8TCf/D/xkWgBkQHhQZCRUWoJ8ZCAAf`). A path is made of words; 16 or more
+// characters of the standard alphabet, a multiple of four long, with both cases and a digit, are
+// the encoding.
+function isBase64Bytes(value: string): boolean {
+  return BASE64ISH.test(value) && value.length % 4 === 0 && /[a-z]/.test(value) && /[A-Z]/.test(value) && SHAPE.test(value)
+}
+
+/** True when `value` is a filesystem path or a resource name: a location, not a secret. */
+export function isPath(value: string): boolean {
+  return PATH.test(value) && !isBase64Bytes(value)
+}
+
+// Base64 of a password with no digit in its encoding and no padding (`SHJiITEtJUEhdzVw`, a
+// Kubernetes secret's `password:`) is still secret material when what it encodes has a digit.
+function encodesSecretShape(value: string): boolean {
+  const decoded = fromBase64(value)
+  return decoded !== null && /^[\x20-\x7e]+$/.test(decoded) && SHAPE.test(decoded)
+}
+
 /** True when `value` holds a credential printed in an RFC or vendor documentation. */
 export function isDocExample(value: string): boolean {
   return DOC_EXAMPLES.test(value)
@@ -56,20 +98,20 @@ export function isDocExample(value: string): boolean {
 export function isSecretValue(value: string, minLength = 8): boolean {
   if (value.length < minLength) return false
   if (/\s/.test(value)) return false
-  if (PLACEHOLDER.test(value) || TEMPLATE.test(value)) return false
-  if (PATH.test(value) || URL.test(value)) return false
+  if (isPlaceholder(value) || isDefaultPassword(value) || TEMPLATE.test(value)) return false
+  if (isPath(value) || URL.test(value)) return false
   if (NAMES_ITSELF.test(value) || CONSTANT_CASE.test(value) || NUMBERED.test(value) || ESCAPES.test(value)) return false
   if (isDocExample(value)) return false
   if (/^(.)\1+$/.test(value)) return false // one character repeated
   if (MEMBER_CHAIN.test(value) && !value.startsWith('eyJ')) return false
   if (BASE64ISH.test(value) && namesItselfEncoded(value)) return false
-  return SHAPE.test(value) || (BASE64ISH.test(value) && /[+/=]/.test(value))
+  return SHAPE.test(value) || (BASE64ISH.test(value) && (/[+/=]/.test(value) || encodesSecretShape(value)))
 }
 
 // Base64 of readable text that names itself: `bm90IG15IHJlYWwgcGFzc3dvcmQ=` is "not my real password".
 function namesItselfEncoded(value: string): boolean {
   const decoded = fromBase64(value)
-  return decoded !== null && /^[\x20-\x7e]+$/.test(decoded) && (NAMES_ITSELF.test(decoded) || PLACEHOLDER.test(decoded))
+  return decoded !== null && /^[\x20-\x7e]+$/.test(decoded) && (NAMES_ITSELF.test(decoded) || isPlaceholder(decoded))
 }
 
 /**
@@ -77,9 +119,12 @@ function namesItselfEncoded(value: string): boolean {
  * documentation makes up a token (`sdf0o9823sjdfsdf`, `lsdkfol23w54jlksdef`). About a quarter of a
  * random lower-case token is home-row letters; half or more means it was typed. Only for tokens:
  * a password made of words reaches half often enough (`flashgold7`).
+ *
+ * Hex is not typed: a, d and f are half of its letters, and a random 32-digit key reaches half
+ * about once in 16,000 (`5be53ddaadcaa762ed0dfdf2cffa688a`). A typed value has s, g, h, j, k or l.
  */
 export function isKeyboardMash(value: string): boolean {
-  if (/[A-Z]/.test(value)) return false
+  if (/[A-Z]/.test(value) || /^[0-9a-f]+$/.test(value)) return false
   return (value.match(/[asdfghjkl]/g)?.length ?? 0) * 2 >= value.length
 }
 

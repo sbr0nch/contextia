@@ -75,8 +75,10 @@ if (VERSION) {
   const rows = [
     ['every file says the same number', `npm run check:versions`],
     ['merge to main', `pull request, CI green`],
-    ['tag (publishes npm + GitHub)', `git tag v${VERSION} && git push origin v${VERSION}`],
+    ['tag (npm, GitHub, binaries)', `git tag v${VERSION} && git push origin v${VERSION}`],
     ['check npm', `npx --yes @sbr0nch/contextia@${VERSION} version`],
+    ['check the binaries', `curl -fsSL https://github.com/sbr0nch/contextia/releases/download/v${VERSION}/install.sh | CONTEXTIA_VERSION=${VERSION} sh`],
+    ['binaries not on the release', `Actions, Release, the tag's run, Re-run failed jobs`],
     ['Chrome Web Store', `upload contextia-chrome-${VERSION}.zip from the release`],
     ['Firefox AMO', `upload contextia-firefox-${VERSION}.zip + contextia-source-${VERSION}.zip`],
     ['Edge Add-ons', `upload the same contextia-chrome-${VERSION}.zip (Partner Center)`],

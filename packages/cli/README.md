@@ -40,6 +40,9 @@ contextia scan .env src/
 git diff | contextia scan
 ```
 
+A folder is scanned without the files a `.contextiaignore` in it or above it lists, and the
+number left out is printed on stderr. A file named on the command line is always scanned.
+
 ### Proxy (AI-DLP: redact what your agent sends to the LLM)
 
 Run a local proxy and point your AI agent's API base URL at it. The proxy scans

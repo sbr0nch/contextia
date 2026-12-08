@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { detect, mergeReadings } from '../src/detect.js'
+import { redact } from '../src/redact.js'
 import type { Finding } from '../src/types.js'
 import { compose, decodedRuns, DECODE_BUDGET, normalized, rejoined } from '../src/views.js'
 
@@ -90,10 +91,65 @@ describe('rejoined reading', () => {
     const long = `${'a'.repeat(60)} sk-proj-${BODY}`
     expect(rejoined(`${long}\nthe`)).toBeNull() // too short
     expect(rejoined(`${long}\nnextline`)).toBeNull() // a word: no digit, one case
+    expect(rejoined(`${long}\nDONE`)).toBeNull() // capitals only: a word too
     expect(rejoined(`${long}\nStep2: see the docs`)).toBeNull() // a word that the line goes on from
     expect(rejoined(`${long}\\ next`)).toBeNull() // a backslash, then no line break
     expect(rejoined('sk- ')).toBeNull() // a prefix and nothing after it
     expect(rejoined('sk-abc def')).toBeNull() // a space after a word, not a prefix
+  })
+
+  it('does not join a line that starts with a capitalized word to a token that ends a long line', () => {
+    // A log pasted after a request: the token ends its line, the stack trace starts the next one.
+    const text = `Authorization: Bearer ${'eyJ'}hbGciOiJIUzI1NiJ9.${'eyJ'}zdWIiOiIxMjM0NTY3ODkwIn0.${BODY}\nTraceback (most recent call last):\n`
+    expect(rejoined(text)).toBeNull()
+    for (const f of detect(text)) expect(text.slice(f.start, f.end)).not.toContain('\n')
+    // a capital inside the piece still reads as more of a token
+    expect(rejoined(`${'a'.repeat(60)} sk-proj-${BODY}\nabcDefgh\n`)).not.toBeNull()
+  })
+
+  it('does not join a short word that the next line goes on after, as a command starts', () => {
+    const long = `export DEPLOY_HOOK=${'whsec' + '_'}${BODY}`
+    expect(rejoined(`${long}\nbase64 -d > key.pem <<'EOF'\n`)).toBeNull()
+    expect(rejoined(`${long}\nutf8 text\n`)).toBeNull()
+    // the same word alone on its line, or a longer piece with words after it, is joined
+    expect(rejoined(`${long}\nab3d5f\n`)).not.toBeNull()
+    expect(rejoined(`${long}\nab3d5f",\n`)).not.toBeNull() // the end of a quoted value
+    expect(rejoined(`${long}\nab3d5f `)).not.toBeNull() // spaces, then the end of the text
+    const lead = 'export OPENAI_API_KEY='
+    const first = LONG.slice(0, 80 - lead.length)
+    const text = `${lead}${first}\n${LONG.slice(first.length)} && npm start\n`
+    expect(found(text, 'openai_key').map((f) => f.match)).toEqual([`${first}\n${LONG.slice(first.length)}`])
+  })
+
+  it('joins a Stripe publishable key wrapped at a terminal width', () => {
+    const key = `${'pk' + '_live_'}${'Ab3dE5fG7h'.repeat(10)}`
+    const lead = 'STRIPE_PUBLISHABLE_KEY='
+    const first = key.slice(0, 80 - lead.length)
+    const text = `${lead}${first}\n${key.slice(first.length)}\n`
+    expect(found(text, 'stripe_live_key').map((f) => f.match)).toEqual([`${first}\n${key.slice(first.length)}`])
+  })
+
+  it('does not join the next assignment in a .env file to a key that ends its line', () => {
+    // Keys shorter than real ones look cut off, and each line is long enough to look wrapped.
+    const lines = [
+      `OPENAI_API_KEY=sk-proj-${BODY}`,
+      `STRIPE_SECRET_KEY=${'sk_' + 'live_'}51${BODY.slice(0, 60)}`,
+      `SLACK_BOT_TOKEN=${'xox' + 'b-'}2187364519-4810293847561-${BODY.slice(0, 24)}`,
+      `HF_TOKEN=${'hf' + '_'}${BODY.slice(0, 34)}`,
+      `PADDED=${'a'.repeat(70)}`,
+      `NEXT=${BODY.slice(0, 20)}==`,
+    ]
+    const text = lines.join('\n') + '\n'
+    expect(rejoined(text)).toBeNull()
+    for (const f of detect(text)) expect(text.slice(f.start, f.end)).not.toContain('\n')
+    expect(redact(text, detect(text)).split('\n').map((l) => l.split('=')[0])).toEqual([...lines.map((l) => l.split('=')[0]), ''])
+  })
+
+  it('still joins a wrapped base64 piece that ends in padding', () => {
+    const lead = 'export OPENAI_API_KEY="'
+    const first = LONG.slice(0, 80 - lead.length)
+    const text = `${lead}${first}\n${LONG.slice(first.length)}=="\n`
+    expect(rejoined(text)).not.toBeNull()
   })
 
   it('joins across a Windows line end', () => {
@@ -184,6 +240,46 @@ describe('decoded reading', () => {
     const tail = b64(`${lines}-----END RSA PRIVATE KEY-----\n`)
     // BEGIN in one run, END in the other: two blobs are two values, not one key
     expect(detect(`${head}\n${tail}`).filter((f) => f.type === 'private_key')).toEqual([])
+  })
+
+  it('decodes base64 wrapped at 76 or 64 columns as one run, so a key in it is found whole', () => {
+    const pem = `-----BEGIN RSA PRIVATE KEY-----\n${'MIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEXmXo1pPpBnDnOJ3Q3G7oK8wJ1Xz9a\n'.repeat(6)}-----END RSA PRIVATE KEY-----\n`
+    const wrap = (s: string, n: number) => s.match(new RegExp(`.{1,${n}}`, 'g'))!.join('\n')
+    // `base64` output in a heredoc, and the same at 64 columns indented in a YAML block
+    for (const [block, text] of [
+      [wrap(b64(pem), 76), (b: string) => `base64 -d > id_rsa <<'EOF'\n${b}\nEOF\n`],
+      [wrap(b64(pem), 64).replace(/\n/g, '\n    '), (b: string) => `key: |\n    ${b}\nnext: 1\n`],
+    ] as const) {
+      const f = found(text(block), 'private_key')
+      expect(f.map((x) => x.match)).toEqual([block])
+    }
+  })
+
+  it('ends wrapped base64 at a longer line, a padded one, or one whose length base64 cannot have', () => {
+    const line = b64('a full line of text'.padEnd(57, '.'))
+    expect(line).toHaveLength(76)
+    const runs = (text: string) => decodedRuns(text).map((r) => r.span(0, 1))
+    // two full lines and a short last one: one run; then `EOF` is left out
+    expect(runs(`${line}\n${line}\n${b64('end')}\nEOF`)).toEqual([[0, 158]])
+    expect(runs(`${line}\n${b64('end')}`)).toEqual([[0, 81]]) // the short line right after the first
+    // lines under 60 characters are not read as wrapped
+    const short = b64('a shorter line of text'.padEnd(42, '.'))
+    expect(short).toHaveLength(56)
+    expect(runs(`${short}\n${short}`)).toEqual([
+      [0, 56],
+      [57, 113],
+    ])
+    // a padded line ends it, and so does a line longer than the first
+    expect(runs(`${b64('a padded line of text'.padEnd(56, '.'))}\n${line}`)).toEqual([
+      [0, 76],
+      [77, 153],
+    ])
+    expect(runs(`${line}\n${b64('a longer line of text'.padEnd(60, '.'))}`)).toHaveLength(2)
+    // a word of four letters after a full last line is read once with it, then left out
+    expect(runs(`${line}\n${line}\ndone`)).toEqual([[0, 153]])
+    // wrapped bytes are read line by line, as before, and each line once
+    const bytes = 'MIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEXmXo1pPpBnDnOJ3Q3G7oK8wJ1Xz9a'
+    expect(decodedRuns(`${bytes}\n${bytes}\n${bytes}`)).toEqual([])
   })
 
   it('leaves out a run with more padding than base64 has', () => {

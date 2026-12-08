@@ -1,4 +1,5 @@
 import type { Detector, RawMatch } from '../types.js'
+import { isDefaultPassword, isDocExample, isPath } from './_secret.js'
 
 // `KEY=value` lines where the key name implies a secret and the value is
 // substantive. Scoping to secret-ish key names keeps false positives down.
@@ -38,6 +39,20 @@ const REGEX_LITERAL = /^\/.+\/[a-z]*$/
 // The shell's working directories, printed by `env`: PWD and OLDPWD hold a path, not a password.
 const SHELL_DIRS = /(?:^|[^A-Z0-9_])(?:OLD)?PWD[ \t]*=/
 
+// A name with AUTH, TOKEN or CREDENTIAL in it often holds where a secret is, not the secret:
+// `NEXTAUTH_URL=http://localhost:3000`, `OAUTH_TOKEN_URL=https://auth.acme.io/oauth2/token`,
+// `AUTH0_DOMAIN=acme.eu.auth0.com`, `GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/sa.json`.
+// A URL is still read when it carries a credential: a password before an `@` (also
+// db_connection_string's), a query (url_credential_param reads its parameters) or a long random
+// segment in its path, as a webhook's URL has.
+const URL = /^[a-z][a-z0-9+.-]*:\/\//i
+const URL_CREDENTIAL = /@|\?|\/(?=[A-Za-z_-]*\d)(?=[\d_-]*[A-Za-z])[A-Za-z0-9_-]{20,}(?:\/|$)/
+const HOSTNAME = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/
+
+function isLocation(value: string): boolean {
+  return (URL.test(value) && !URL_CREDENTIAL.test(value)) || isPath(value) || HOSTNAME.test(value)
+}
+
 export const envSecret: Detector = {
   id: 'env_secret',
   label: 'Secret in KEY=value',
@@ -48,15 +63,19 @@ export const envSecret: Detector = {
     const seen = new Set<number>()
     for (const re of [RE, INLINE]) {
       for (const m of text.matchAll(re)) {
-        // in the middle of a line, a trailing `.`, `,` or `)` is the sentence's, not the value's
-        const value = re === INLINE ? m[1]!.replace(/[.,;:)\]}]+$/, '') : m[1]!
+        // in the middle of a line, a trailing `.`, `,` or `)` is the sentence's, not the value's,
+        // and a backtick closes Markdown's inline code
+        const value = re === INLINE ? m[1]!.replace(/[.,;:)\]}`]+$/, '') : m[1]!
         if (value.length < 8) continue
         if (re === INLINE && CODE_CHARS.test(value)) continue
         if (PLACEHOLDER.test(value)) continue
+        // `POSTGRES_PASSWORD=test1234` in a test setup, Stripe's documentation key
+        if (isDefaultPassword(value) || isDocExample(value)) continue
         if (CODE_TAIL.test(value)) continue
         if (!SECRET_SHAPE.test(value)) continue
         if (REGEX_LITERAL.test(value)) continue
         if (SHELL_DIRS.test(m[0])) continue
+        if (isLocation(value)) continue
         const start = m.index! + m[0].lastIndexOf(value)
         if (seen.has(start)) continue
         seen.add(start)
@@ -73,6 +92,9 @@ export const envSecret: Detector = {
       'ENCRYPTION_KEY=QEDirqDwyxx1T7jt3nDmSvDLNdLao=',
       'SIGNING_KEY=abcd1234efgh5678',
       'OPENAI_API_KEY=sk-proj1234567890abcd python app.py', // inline, before a command
+      'REDIS_AUTH_URL=redis://:Tr5x9abQ2@cache:6379/0', // a URL with a password in it
+      'SLACK_TOKEN_URL=https://hooks.acme.io/T0001/B0002/Zk3pQ9wLx7Rt2Vb8Nc4M', // a URL that is the credential
+      'AUTH_SECRET=E/8TCf/D/xkWgBkQHhQZCRUWoJ8ZCAAf', // base64 with slashes, not a path
     ],
     negatives: [
       'DEBUG=true',
@@ -89,6 +111,11 @@ export const envSecret: Detector = {
       'see (API_KEY=a1b2c3d...) in the docs', // what is left once the sentence's punctuation is off is too short to be a value
       'OLDPWD=/home/dev/projects/app2', // the shell's previous directory, from `env`
       'HOME=/home/dev\nPWD=/home/dev/src/api2\nSHELL=/bin/bash',
+      'NEXTAUTH_URL=http://localhost:3000', // where the auth service runs
+      'OAUTH_TOKEN_URL=https://auth.acme.io/oauth2/v1/token',
+      'AUTH0_DOMAIN=acme.eu.auth0.com', // a hostname
+      'GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/google/sa-2.json', // the path of a key file
+      'export GITHUB_TOKEN_PATH=./secrets/gh-token.txt',
     ],
   },
 }
