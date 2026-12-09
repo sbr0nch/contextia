@@ -86,7 +86,8 @@ jobs:
           for pkg in engine:@sbr0nch/contextia-engine cli:@sbr0nch/contextia; do
             name="${pkg#*:}"; tgz=$(ls out/*"$(echo "$name" | sed 's#@##; s#/#-#')"-"$V".tgz)
             if npm view "$name@$V" version >/dev/null 2>&1; then echo "$name@$V is already on npm, skipping"; continue; fi
-            npm publish "$tgz" --access public --provenance
+            # ./ in front: npm 12 reads out/name.tgz as a GitHub repository, and refuses it.
+            npm publish "./$tgz" --access public --provenance
           done
       - name: GitHub release
         env:
@@ -94,6 +95,8 @@ jobs:
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" out/*.tgz out/*.zip out/*.cdx.json out/SHA256SUMS --clobber
+            # a release made by hand on GitHub gets the notes when it has none of its own
+            if [ -z "$(gh release view "$GITHUB_REF_NAME" --json body -q .body)" ]; then gh release edit "$GITHUB_REF_NAME" --notes-file out/NOTES.md; fi
           else
             gh release create "$GITHUB_REF_NAME" out/*.tgz out/*.zip out/*.cdx.json out/SHA256SUMS --title "Contextia $GITHUB_REF_NAME" --notes-file out/NOTES.md
           fi
