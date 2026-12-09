@@ -44,5 +44,13 @@ jobs:
       - run: npm run test:states --workspace @sbr0nch/contextia-extension
       # The same extension installed in the runner's real Firefox, driven with real key presses.
       - run: npm run test:firefox --workspace @sbr0nch/contextia-extension
+        if: ${{ !cancelled() }}
         env:
           REQUIRE_FIREFOX: '1'
+      # The screens taken, to look at when a comparison above fails.
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: extension-screens
+          path: packages/extension/states-out
+          if-no-files-found: ignore
