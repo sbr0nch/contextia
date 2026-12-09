@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Extension: in Auto-redact, a file with secrets was counted as redacted but not as caught,
+  so the popup showed "0 secrets caught" next to its redacted entries. The two writes went
+  out together and the second overwrote the first; they are now written one after the other.
+
 ## v2.4.0
 
 The first npm release since 2.0.3: 2.1.0, 2.2.0 and 2.3.0 (notes below) were prepared but never
