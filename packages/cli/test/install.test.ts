@@ -425,6 +425,6 @@ describe('contextia install, as a process', () => {
       const blocked = r.status === 2 || /"(block|deny)"|"continue":false/.test(r.stdout)
       expect(blocked, `${tool}: exit ${r.status} ${r.stdout}`).toBe(true)
       expect(r.stdout).not.toContain(AWS_KEY)
-    })
+    }, 30_000) // the first PowerShell a Windows CI runner starts can take over 5 s
   }
 })
