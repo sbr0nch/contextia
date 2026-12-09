@@ -30,6 +30,8 @@ npm run package:firefox --workspace @sbr0nch/contextia-extension   # -> contexti
 Load temporarily: `about:debugging#/runtime/this-firefox` → Load Temporary
 Add-on → pick `packages/extension/dist-firefox/manifest.json`.
 
-> The Firefox target is generated and structurally valid, but has not yet been
-> verified running on a real Firefox profile. Please confirm composer detection
-> and the popup/options there before publishing to AMO. Requires Firefox 121+.
+Requires Firefox 121+. `npm run test:firefox` installs the add-on in a real Firefox
+(the one on the PATH, or `FIREFOX_BIN`) and checks the welcome page, popup, settings,
+typed secrets, Block, Redact all, and files picked and dropped; CI runs it on every
+change. In Firefox a pasted file that was held is pasted again once cleared: Firefox
+keeps files out of a paste event an extension makes.

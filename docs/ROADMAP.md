@@ -4,7 +4,8 @@ What is planned next, roughly in order. Nothing here has a date.
 
 ## Getting it to people
 
-- Publish 2.4.0 on npm and in the Chrome, Firefox and Edge stores.
+- Publish 2.4.1 in the Chrome and Firefox stores. Edge runs the Chrome Web Store version; a
+  listing in the Edge store waits for a Partner Center account.
 
 ## Extension
 

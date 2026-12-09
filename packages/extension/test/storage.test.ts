@@ -80,6 +80,18 @@ describe('stats', () => {
     await bumpStats({ allowed: 2 })
     expect(await getStats()).toEqual({ caught: 5, redacted: 1, leaked: 0, allowed: 2 })
   })
+  // An auto-redacted file reports what it found and what it redacted in the same tick,
+  // without waiting: the second write used to overwrite the first.
+  it('keeps every count and entry written at the same time', async () => {
+    await Promise.all([
+      bumpStats({ caught: 3 }),
+      appendLog([logEntry({ action: 'flagged' })]),
+      bumpStats({ redacted: 3 }),
+      appendLog([logEntry({ action: 'redacted' })]),
+    ])
+    expect(await getStats()).toEqual({ caught: 3, redacted: 3, leaked: 0, allowed: 0 })
+    expect((await getLog()).map((e) => e.action)).toEqual(['redacted', 'flagged'])
+  })
 })
 
 describe('clearAll', () => {

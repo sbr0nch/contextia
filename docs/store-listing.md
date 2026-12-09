@@ -63,7 +63,12 @@ Privacy by construction:
 Contextia is a safety net, not a guarantee: rule-based detection can miss things,
 so treat it as a guardrail, not proof that a paste is clean.
 
-## What's new in 2.4.0 (AMO "Release notes"; Edge "What's new")
+## What's new in 2.4.1 (AMO "Release notes"; Edge "What's new")
+
+• The toolbar counter now counts the secrets caught in files redacted
+  automatically. Before, it could show 0 caught next to the redacted entries.
+
+In 2.4.0:
 
 • Attached files are checked: a .env, a log or a config you pick, drop or paste
   into a chat is read on your device before the site gets it. Attach a redacted
@@ -89,7 +94,7 @@ Since 2.2:
 
 ## Notes to reviewer (AMO)
 
-Source: contextia-source-2.4.0.zip, the same as https://github.com/sbr0nch/contextia.
+Source: contextia-source-2.4.1.zip, the same as https://github.com/sbr0nch/contextia.
 Build with Node 22 or later and npm 10 or later:
 
     npm ci

@@ -731,6 +731,20 @@ async function fileCases(ctx, sw) {
       return p
     })
 
+    // Auto-redact asks nothing, so what was found and what was redacted are written in the
+    // same tick. 2.4.0 lost the first: the popup said 0 caught next to 3 redacted.
+    await run('records: Auto-redact counts what it caught as well as what it redacted', async (pg) => {
+      await sw.evaluate(() => chrome.storage.local.remove(['log', 'stats']))
+      await pick(pg, '.env')
+      await waitReceived(pg)
+      await pg.waitForTimeout(400)
+      const { log, stats } = await sw.evaluate(() => chrome.storage.local.get(['log', 'stats']))
+      const actions = (log ?? []).map((e) => e.action).sort().join()
+      const p = actions === 'flagged,flagged,flagged,redacted,redacted,redacted' ? [] : [`log: ${actions}`]
+      if (stats?.caught !== 3 || stats?.redacted !== 3) p.push(`stats: ${JSON.stringify(stats)}`)
+      return p
+    }, { mode: 'auto-redact' })
+
     await run('records: "Don\'t attach" is logged as blocked', async (pg) => {
       await sw.evaluate(() => chrome.storage.local.remove(['log', 'stats']))
       await pick(pg, '.env')

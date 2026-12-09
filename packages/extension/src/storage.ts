@@ -240,11 +240,23 @@ export async function getLog(): Promise<LogEntry[]> {
   return (r[LOG_KEY] as LogEntry[]) ?? []
 }
 
-export async function appendLog(entries: LogEntry[]): Promise<void> {
-  if (entries.length === 0) return
-  const current = await getLog()
-  const next = [...entries, ...current].slice(0, LOG_MAX)
-  await api.storage.local.set({ [LOG_KEY]: next })
+// Log and counters are read, changed and written back. Two writes started in the same tick
+// both read the old value and the later one wins, so an auto-redacted file counted what it
+// redacted and lost what it caught. Each write here waits for the one before it.
+let writes: Promise<unknown> = Promise.resolve()
+function inTurn(write: () => Promise<void>): Promise<void> {
+  const done = writes.then(write, write)
+  writes = done.catch(() => {})
+  return done
+}
+
+export function appendLog(entries: LogEntry[]): Promise<void> {
+  if (entries.length === 0) return Promise.resolve()
+  return inTurn(async () => {
+    const current = await getLog()
+    const next = [...entries, ...current].slice(0, LOG_MAX)
+    await api.storage.local.set({ [LOG_KEY]: next })
+  })
 }
 
 export async function getStats(): Promise<Stats> {
@@ -252,18 +264,20 @@ export async function getStats(): Promise<Stats> {
   return { caught: 0, redacted: 0, leaked: 0, allowed: 0, ...(r[STATS_KEY] as Partial<Stats> | undefined) }
 }
 
-export async function bumpStats(patch: Partial<Stats>): Promise<void> {
-  const s = await getStats()
-  await api.storage.local.set({
-    [STATS_KEY]: {
-      caught: s.caught + (patch.caught ?? 0),
-      redacted: s.redacted + (patch.redacted ?? 0),
-      leaked: s.leaked + (patch.leaked ?? 0),
-      allowed: s.allowed + (patch.allowed ?? 0),
-    },
+export function bumpStats(patch: Partial<Stats>): Promise<void> {
+  return inTurn(async () => {
+    const s = await getStats()
+    await api.storage.local.set({
+      [STATS_KEY]: {
+        caught: s.caught + (patch.caught ?? 0),
+        redacted: s.redacted + (patch.redacted ?? 0),
+        leaked: s.leaked + (patch.leaked ?? 0),
+        allowed: s.allowed + (patch.allowed ?? 0),
+      },
+    })
   })
 }
 
-export async function clearAll(): Promise<void> {
-  await api.storage.local.remove([LOG_KEY, STATS_KEY])
+export function clearAll(): Promise<void> {
+  return inTurn(() => api.storage.local.remove([LOG_KEY, STATS_KEY]))
 }
