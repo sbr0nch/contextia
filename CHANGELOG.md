@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.4.1
 
 - Extension: in Auto-redact, a file with secrets was counted as redacted but not as caught,
   so the popup showed "0 secrets caught" next to its redacted entries. The two writes went

@@ -2,7 +2,7 @@
 #
 #   repos:
 #     - repo: https://github.com/sbr0nch/contextia
-#       rev: v2.4.0
+#       rev: v2.4.1
 #       hooks:
 #         - id: contextia
 #
@@ -14,7 +14,7 @@
 - id: contextia
   name: contextia (secrets)
   description: Stop a commit that adds an API key, token, password or private key.
-  entry: npx --yes @sbr0nch/contextia@2.4.0 scan
+  entry: npx --yes @sbr0nch/contextia@2.4.1 scan
   language: system
   types: [text]
   require_serial: true
