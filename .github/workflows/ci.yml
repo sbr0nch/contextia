@@ -47,10 +47,12 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           REQUIRE_FIREFOX: '1'
-      # The screens taken, to look at when a comparison above fails.
+      # The screens taken (the states above, and the Firefox run), to look at when a check fails.
       - uses: actions/upload-artifact@v4
         if: ${{ failure() }}
         with:
           name: extension-screens
-          path: packages/extension/states-out
+          path: |
+            packages/extension/states-out
+            packages/extension/firefox-out
           if-no-files-found: ignore

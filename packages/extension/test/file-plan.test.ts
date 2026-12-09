@@ -8,7 +8,9 @@ import {
   actionsFor,
   fileSummary,
   formatSize,
+  heldPasteNotice,
   notAttachedNotice,
+  notHandedOverNotice,
   planFor,
   redactedNotice,
   scanInSlices,
@@ -233,6 +235,21 @@ describe('what the dialog and the notes say', () => {
     expect(notAttachedNotice([{ name: 'a', reason: 'too-large' }, { name: 'b', reason: 'too-large' }])).toBe('Not attached: a, b are larger than 10 MB, too large to check.')
     expect(notAttachedNotice([{ name: 'gone.txt', reason: 'unreadable' }])).toBe('Not attached: gone.txt could not be read, so it was not checked.')
     expect(notAttachedNotice([{ name: 'a', reason: 'unreadable' }, { name: 'b', reason: 'too-large' }])).toBe('Not attached: a, b could not be read, so they were not checked.')
+    expect(notHandedOverNotice(['notes.txt'])).toBe('Not attached: notes.txt could not be handed to the page. Attach it again.')
+    expect(notHandedOverNotice(['a', 'b'])).toBe('Not attached: a, b could not be handed to the page. Attach them again.')
+  })
+
+  it('Firefox, a held paste: paste again for files cleared as they are, drop or pick for a redacted copy', () => {
+    const notes = new File(['meeting at ten\n'], 'notes.txt')
+    const env = new File(['KEY=x\n'], '.env')
+    const envCopy = new File(['KEY=⟨redacted⟩\n'], '.env')
+    expect(heldPasteNotice([notes], [notes])).toEqual({ text: 'Checked notes.txt. Paste again to attach it: Firefox does not let a held paste go on.', tone: 'info' })
+    expect(heldPasteNotice([notes, env], [notes, env]).text).toBe('Checked notes.txt, .env. Paste again to attach them: Firefox does not let a held paste go on.')
+    expect(heldPasteNotice([notes, envCopy], [notes, env])).toEqual({
+      text: 'Not attached: Firefox cannot paste a redacted copy of .env. Drop the file on the page or use its attach button, and the copy goes in its place.',
+      tone: 'alert',
+    })
+    expect(heldPasteNotice([envCopy, envCopy], [env, env]).text).toContain('Drop the files on the page or use its attach button, and the copy goes in their place.')
   })
 })
 

@@ -67,9 +67,15 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <body style="margin:0;font:15px system-ui;background:#fff;color:#111"><main style="max-width:640px;margin:40px auto;padding:0 16px"><h1>New chat</h1>
 <form id="f"><textarea aria-label="Message" style="width:100%;height:90px"></textarea><p><button type="button" id="send" aria-label="Send message">Send</button></p></form>
 <input type="file" id="pick" multiple aria-label="Attach files">
+<div id="zone" style="margin-top:12px;padding:12px;border:1px dashed #999">Drop files here</div>
 <script>window.__sent = 0; document.getElementById('send').addEventListener('click', () => { window.__sent++ })
 window.__files = []
-document.getElementById('pick').addEventListener('change', async (e) => { for (const f of [...e.target.files]) window.__files.push({ name: f.name, text: await f.text() }) })</script>
+document.getElementById('pick').addEventListener('change', async (e) => { for (const f of [...e.target.files]) window.__files.push({ name: f.name, text: await f.text() }) })
+window.__dropped = []
+const keep = (list, files) => { for (const f of [...files]) f.text().then((text) => list.push({ name: f.name, text })) }
+const zone = document.getElementById('zone')
+zone.addEventListener('dragover', (e) => e.preventDefault())
+zone.addEventListener('drop', (e) => { e.preventDefault(); keep(window.__dropped, e.dataTransfer.files) })</script>
 </main></body></html>`
 
 // a certificate for claude.ai, good for one day, made fresh each run
@@ -268,15 +274,20 @@ try {
   await shot('chat-after-redact')
 
   // files attached with the page's file input (the mode is still Block)
+  const note = () => hud("return [...r.querySelectorAll('.cx-note.cx-on')].map((n) => n.innerText).join(' / ')").then((t) => (t ? ` (notice: ${t})` : ''))
   await pickFiles('#pick', [join(filesDir, 'notes.txt')])
   await sleep(1200)
   const clean = await run('return window.__files')
-  check(clean.length === 1 && clean[0].name === 'notes.txt' && clean[0].text === NOTES, 'a clean text file is attached as it is', JSON.stringify(clean).slice(0, 120))
-  await run('window.__files = []')
+  const cleanOk = clean.length === 1 && clean[0].name === 'notes.txt' && clean[0].text === NOTES
+  check(cleanOk, 'a clean text file is attached as it is', JSON.stringify(clean).slice(0, 120) + (cleanOk ? '' : await note()))
+  // Marionette adds the files it is given to those already in a `multiple` input, where a
+  // person's pick replaces them, so the input is emptied before the next pick.
+  await run("window.__files = []; document.getElementById('pick').value = ''")
   await pickFiles('#pick', [join(filesDir, '.env')])
   await sleep(1500)
   const dialog = String((await hud("return r.querySelector('.cx-modal')?.innerText ?? ''")) ?? '').replace(/\s+/g, ' ')
-  check(/\.env contains 2 secrets/.test(dialog) && !dialog.includes(AWS) && !dialog.includes(GH), 'a file with secrets is held, and the dialog names it without a value', dialog.slice(0, 100))
+  const dialogOk = /\.env contains 2 secrets/.test(dialog) && !dialog.includes(AWS) && !dialog.includes(GH)
+  check(dialogOk, 'a file with secrets is held, and the dialog names it without a value', dialog.slice(0, 100) + (dialogOk ? '' : await note()))
   check((await run('return window.__files.length')) === 0, 'the page has not received that file while the dialog is open')
   await shot('chat-file-dialog')
   await hud("r.querySelector('.cx-modal button[data-choice=\"redact\"]').click()")
@@ -287,6 +298,24 @@ try {
     '"Attach a redacted copy" attaches the same file with each secret replaced',
     JSON.stringify(copy).slice(0, 140),
   )
+
+  // A drop made by the page: Marionette cannot drag a file in. The file is read the same way as
+  // a pick, and the page gets its drop back with the redacted copy in it.
+  await run(
+    `const dt = new DataTransfer(); dt.items.add(new File([arguments[1]], arguments[0], { type: 'text/plain' }))
+     document.getElementById('zone').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))`,
+    ['token.txt', `token ${GH}\n`],
+  )
+  await sleep(1500)
+  const dropDialog = String((await hud("return r.querySelector('.cx-modal')?.innerText ?? ''")) ?? '').replace(/\s+/g, ' ')
+  check(/token\.txt contains 1 secret/.test(dropDialog) && (await run('return window.__dropped.length')) === 0, 'a dropped file with a secret is held, and the dialog names it', dropDialog.slice(0, 100) + (dropDialog ? '' : await note()))
+  await hud("r.querySelector('.cx-modal button[data-choice=\"redact\"]').click()")
+  await sleep(1200)
+  const dropped = await run('return window.__dropped')
+  check(dropped.length === 1 && dropped[0].name === 'token.txt' && dropped[0].text === 'token ⟨redacted:github_token⟩\n', 'the drop reaches the page with the redacted copy', JSON.stringify(dropped).slice(0, 120) + (dropped.length ? '' : await note()))
+
+  // A paste is not run here: Firefox keeps files out of a paste event made by a script, and a
+  // headless Firefox's clipboard holds no files. What a held paste says is in file-plan.test.ts.
 } catch (e) {
   check(false, 'the run completed', String(e.message ?? e).slice(0, 200))
 } finally {
