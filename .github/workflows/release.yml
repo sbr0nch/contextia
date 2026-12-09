@@ -58,7 +58,7 @@ jobs:
           node scripts/release-notes.mjs "$V" > out/NOTES.md || echo "No CHANGELOG section for $V" > out/NOTES.md
           node scripts/sbom.mjs out
           (cd out && sha256sum * > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release
           path: out
