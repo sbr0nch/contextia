@@ -15,7 +15,9 @@ import {
   ApprovedFiles,
   FILE_CAP,
   actionsFor,
+  heldPasteNotice,
   notAttachedNotice,
+  notHandedOverNotice,
   planFor,
   redactedNotice,
   scanInSlices,
@@ -66,16 +68,28 @@ interface Inspected {
 
 const pause = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
 
+/**
+ * The bytes of a blob, in an array of our own. In a Firefox content script the buffer a page's
+ * File hands back belongs to the page, and an array over it cannot be cut (subarray and slice
+ * are refused), so the bytes are copied into an array made here.
+ */
+async function bytesOf(blob: Blob): Promise<Uint8Array> {
+  const theirs = new Uint8Array(await blob.arrayBuffer())
+  const ours = new Uint8Array(theirs.length)
+  ours.set(theirs)
+  return ours
+}
+
 /** Read and scan one file. Never throws: a file that cannot be read is reported as unchecked. */
 export async function inspect(file: File, scan: (text: string) => Finding[]): Promise<Inspected> {
   const kind = classifyFile(file.name, file.type)
   if (kind === 'binary') return { verdict: { kind: 'pass' } }
   try {
     if (file.size > FILE_CAP) {
-      const head = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer())
+      const head = await bytesOf(file.slice(0, SNIFF_BYTES))
       return isTextFile(kind, sniff(head)) ? { verdict: { kind: 'unchecked', reason: 'too-large' } } : { verdict: { kind: 'pass' } }
     }
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    const bytes = await bytesOf(file)
     if (!isTextFile(kind, sniff(bytes.subarray(0, SNIFF_BYTES)))) return { verdict: { kind: 'pass' } }
     const { text, encoding } = decodeText(bytes)
     const findings = await scanInSlices(text, scan, pause)
@@ -96,11 +110,33 @@ function stop(e: Event): void {
   e.stopImmediatePropagation()
 }
 
+/** What a Firefox content script has besides the page's DOM. */
+interface FirefoxContentScope {
+  wrappedJSObject?: { DataTransfer: typeof DataTransfer }
+  cloneInto?: <T>(value: T, into: Window) => T
+}
+
+/**
+ * Files in a DataTransfer the page can read. In a Firefox content script each item remembers who
+ * added it, and the page does not see the files a content script added, so there the transfer
+ * and the files in it are made in the page's own realm.
+ */
 function transfer(files: readonly File[], strings: readonly [string, string][] = []): DataTransfer {
-  const dt = new DataTransfer()
-  for (const f of files) dt.items.add(f)
+  const page = (window as unknown as FirefoxContentScope).wrappedJSObject
+  const { cloneInto } = globalThis as unknown as FirefoxContentScope
+  const inPage = page && cloneInto ? { page, cloneInto } : null
+  const dt = inPage ? new inPage.page.DataTransfer() : new DataTransfer()
+  for (const f of files) dt.items.add(inPage ? inPage.cloneInto(f, window) : f)
   for (const [type, data] of strings) dt.setData(type, data)
   return dt
+}
+
+let pasteFiles: boolean | undefined
+
+/** Whether a paste event made here carries files. Firefox keeps only text in one. */
+function pasteCarriesFiles(): boolean {
+  pasteFiles ??= new ClipboardEvent('paste', { clipboardData: transfer([new File([''], 'probe.txt', { type: 'text/plain' })]) }).clipboardData?.files.length === 1
+  return pasteFiles
 }
 
 /** The non-file data of a drop or paste (a link, the file's name as text), read while it can be. */
@@ -248,6 +284,13 @@ export class FileGuard {
       // With every file left out, the rest of the clipboard (often just the file's name as
       // text) is not pasted either: it was not what the person meant to paste.
       if (out.length === 0) return
+      if (!pasteCarriesFiles()) {
+        // Firefox: the files cannot go on in a paste made here. The originals cleared now pass
+        // as the browser's own paste for a minute; a redacted copy can only be dropped or picked.
+        const { text, tone } = heldPasteNotice(out, files)
+        this.deps.notice(text, tone)
+        return
+      }
       const clipboardData = transfer(out, strings)
       this.fire(target, new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true, composed: true }))
     })
@@ -255,16 +298,23 @@ export class FileGuard {
 
   /** Check the files of one attach after the attaches before it, then hand over the outcome. */
   private run(files: File[], deliver: (out: File[]) => void): void {
-    this.queue = this.queue.then(async () => {
-      let out: File[]
-      try {
-        out = await this.check(files)
-      } catch {
-        // Not expected (each file's own failure is handled): fail the way the mode would.
-        out = this.deps.mode() === 'block' ? files.filter((f) => classifyFile(f.name, f.type) === 'binary') : files
-      }
-      deliver(out)
-    })
+    this.queue = this.queue
+      .then(async () => {
+        let out: File[]
+        try {
+          out = await this.check(files)
+        } catch {
+          // Not expected (each file's own failure is handled): fail the way the mode would.
+          out = this.deps.mode() === 'block' ? files.filter((f) => classifyFile(f.name, f.type) === 'binary') : files
+        }
+        try {
+          deliver(out)
+        } catch {
+          // The page would not take the files back. Say so, rather than lose them without a word.
+          if (out.length) this.deps.notice(notHandedOverNotice(out.map((f) => f.name)), 'alert')
+        }
+      })
+      .catch(() => {}) // one attach that went wrong must not stop the ones after it
   }
 
   /** The files to attach, in order: originals, redacted copies, and none of the ones left out. */

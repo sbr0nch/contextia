@@ -57,7 +57,7 @@ skipped when they are missing.
 | Extension | Which files are text, how their bytes are read and written back, scanning in slices, what each mode does with a batch, the cache of files already checked | `file-kind.test.ts`, `file-plan.test.ts`, `file-guard.test.ts` |
 | Extension | Accessibility (axe-core and keyboard) on the popup, settings, welcome page, indicator and file dialog | `test:a11y` |
 | Extension | 27 screens in different states and widths, compared with stored pictures | `test:states` |
-| Extension | Firefox: install, welcome page, popup, settings, typing, Block, Redact all, a file with secrets attached | `test:firefox` |
+| Extension | Firefox: install, welcome page, popup, settings, typing, Block, Redact all, files picked and dropped (clean, and with secrets) | `test:firefox` |
 | Extension | Settings from a browser policy: which fields are read, how they combine with the person's own, the schema the manifest names; the welcome page is not opened under a policy | `policy.test.ts`, `first-run.test.ts` |
 | All | Linux, Windows and macOS on Node 20 and 22 | `.github/workflows/` |
 

@@ -180,6 +180,29 @@ export function notAttachedNotice(files: readonly { name: string; reason: 'too-l
   return `Not attached: ${names} could not be read, so ${one ? 'it was' : 'they were'} not checked.`
 }
 
+/** The files were checked, but the page would not take them back. */
+export function notHandedOverNotice(names: readonly string[]): string {
+  return `Not attached: ${names.join(', ')} could not be handed to the page. Attach ${names.length === 1 ? 'it' : 'them'} again.`
+}
+
+/**
+ * Firefox keeps files out of a paste event made by a script, so a held paste cannot go on. What
+ * to tell the person: paste again (the files just cleared then pass as the browser's own paste),
+ * or, for a redacted copy, which can only replace the file in a drop or a pick, to do that.
+ */
+export function heldPasteNotice(out: readonly File[], held: readonly File[]): { text: string; tone: 'info' | 'alert' } {
+  const copies = out.filter((f) => !held.includes(f)).map((f) => f.name)
+  if (copies.length) {
+    const one = copies.length === 1
+    return {
+      text: `Not attached: Firefox cannot paste a redacted copy of ${copies.join(', ')}. Drop ${one ? 'the file' : 'the files'} on the page or use its attach button, and the copy goes in ${one ? 'its' : 'their'} place.`,
+      tone: 'alert',
+    }
+  }
+  const names = out.map((f) => f.name)
+  return { text: `Checked ${names.join(', ')}. Paste again to attach ${names.length === 1 ? 'it' : 'them'}: Firefox does not let a held paste go on.`, tone: 'info' }
+}
+
 /** What a file has been cleared as: the original, or the copy to attach in its place. */
 export type Approval = { kind: 'original' } | { kind: 'replace'; file: File }
 

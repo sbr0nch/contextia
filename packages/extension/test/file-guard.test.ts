@@ -118,6 +118,40 @@ describe('inspect', () => {
   it('reports a file it cannot read as unchecked, never as clean', async () => {
     expect((await inspect(unreadable('.env'), scan)).verdict).toEqual({ kind: 'unchecked', reason: 'unreadable' })
   })
+
+  // In a Firefox content script the buffer a page's File returns belongs to the page, and an
+  // array over it refuses subarray and slice. Here that refusal is put back by hand.
+  it('works on its own copy of the bytes, as Firefox requires', async () => {
+    const theirs = new Set<ArrayBufferLike>()
+    const own = (f: File): File => {
+      const read = f.arrayBuffer.bind(f)
+      f.arrayBuffer = async () => {
+        const b = await read()
+        theirs.add(b)
+        return b
+      }
+      const slice = f.slice.bind(f)
+      f.slice = (...a: Parameters<Blob['slice']>) => own(slice(...a) as File)
+      return f
+    }
+    const refuse = (name: 'subarray' | 'slice') => {
+      const real = Uint8Array.prototype[name]
+      return vi.spyOn(Uint8Array.prototype, name).mockImplementation(function (this: Uint8Array, ...a: [number?, number?]) {
+        if (theirs.has(this.buffer)) throw new Error('Permission denied to access property "constructor"')
+        return real.apply(this, a)
+      })
+    }
+    const spies = [refuse('subarray'), refuse('slice')]
+    try {
+      const r = await inspect(own(env()), scan)
+      expect(r.verdict.kind).toBe('flagged')
+      expect(r.text).toBe(ENV)
+      expect((await inspect(own(huge('big.log', `key ${AWS}\n`)), scan)).verdict).toEqual({ kind: 'unchecked', reason: 'too-large' })
+      expect(theirs.size).toBe(2)
+    } finally {
+      for (const s of spies) s.mockRestore()
+    }
+  })
 })
 
 describe('redactedCopy', () => {

@@ -86,6 +86,8 @@ published to npm, so 2.4.0 contains them as well as the changes listed here.
   so; Block offers only the copy. Images, PDFs and other binary files pass untouched, with no
   delay. Files up to 10 MB are checked; a larger text file is attached with a note that it was
   not checked, or not attached in Block mode.
+  In Firefox a held paste cannot be handed on, so a pasted file, once checked, is pasted again;
+  its redacted copy goes in by dropping the file or using the site's attach button.
 - A short welcome page on first install (not on updates, and not when an administrator
   deployed the extension), with a box to try the detection on your own text.
 - Mistral, Grok, Poe, Meta AI, Qwen and Kimi are suggested in the settings, one click each.
