@@ -76,11 +76,18 @@ describe('no detector is superlinear on hostile input', () => {
         const small = make(SMALL)
         const large = make(LARGE)
         d.scan(small) // warm up
-        const a = best((t) => d.scan(t), small)
-        const b = best((t) => d.scan(t), large)
         // 4x the input: linear is 4x, quadratic is 16x. 8x is the line, with a
         // floor so a 0.1 ms scan cannot trip it on noise.
-        if (b > 40 && b / Math.max(a, 1) > 8) offenders.push(`${name}: ${a.toFixed(0)} ms -> ${b.toFixed(0)} ms for 4x the input`)
+        const over = (a: number, b: number) => b > 40 && b / Math.max(a, 1) > 8
+        let a = best((t) => d.scan(t), small)
+        let b = best((t) => d.scan(t), large)
+        // A runner once timed a linear detector at 8.1x. A real slope is over the line
+        // every time, so a pair over it is timed once more before it counts.
+        if (over(a, b)) {
+          a = best((t) => d.scan(t), small)
+          b = best((t) => d.scan(t), large)
+        }
+        if (over(a, b)) offenders.push(`${name}: ${a.toFixed(0)} ms -> ${b.toFixed(0)} ms for 4x the input`)
       }
       expect(offenders, offenders.join('\n')).toEqual([])
     })
