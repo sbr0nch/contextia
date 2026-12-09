@@ -79,7 +79,7 @@ describe('install: the command written', () => {
   it('writes a PowerShell call on Windows, and exec form for Claude Code', () => {
     const win = { node: 'C:\\Program Files\\nodejs\\node.exe', script: "C:\\Users\\O'Brien\\AppData\\Roaming\\npm\\node_modules\\@sbr0nch\\contextia\\dist\\cli.js" }
     expect(commandLine(win, 'gemini', 'win32')).toBe(
-      `& 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Users\\O''Brien\\AppData\\Roaming\\npm\\node_modules\\@sbr0nch\\contextia\\dist\\cli.js' hook gemini`,
+      `& 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Users\\O''Brien\\AppData\\Roaming\\npm\\node_modules\\@sbr0nch\\contextia\\dist\\cli.js' hook gemini; exit $LASTEXITCODE`,
     )
     const claude = layout('claude', win, 'win32').events['PreToolUse'] as { hooks: Array<Record<string, unknown>> }
     expect(claude.hooks[0]).toEqual({ type: 'command', command: win.node, args: [win.script, 'hook', 'claude'], onFailure: 'block' })
@@ -91,11 +91,14 @@ describe('install: the command written', () => {
     const bin = { node: '/home/me/.local/bin/contextia', script: '' }
     expect(commandLine(bin, 'cursor', 'linux')).toBe(`'/home/me/.local/bin/contextia' hook cursor`)
     const exe = { node: 'C:\\Users\\me\\bin\\contextia.exe', script: '' }
-    expect(commandLine(exe, 'gemini', 'win32')).toBe(`& 'C:\\Users\\me\\bin\\contextia.exe' hook gemini`)
+    expect(commandLine(exe, 'gemini', 'win32')).toBe(`& 'C:\\Users\\me\\bin\\contextia.exe' hook gemini; exit $LASTEXITCODE`)
     const claude = layout('claude', exe, 'win32').events['PreToolUse'] as { hooks: Array<Record<string, unknown>> }
     expect(claude.hooks[0]).toEqual({ type: 'command', command: exe.node, args: ['hook', 'claude'], onFailure: 'block' })
     expect(isOurs(claude.hooks[0], 'claude')).toBe(true)
     expect(isOurs({ command: commandLine(bin, 'cursor', 'linux') }, 'cursor')).toBe(true)
+    expect(isOurs({ powershell: commandLine(exe, 'gemini', 'win32').replace('contextia.exe', 'contextia\\cli.exe') }, 'gemini')).toBe(true)
+    // written by 2.3, before the exit code was passed on: still found, so install replaces it
+    expect(isOurs({ powershell: `& 'C:\\Users\\me\\bin\\contextia.exe' hook gemini` }, 'gemini')).toBe(true)
   })
 
   it("recognises its own entries by the command, whichever copy of Contextia they name, and no one else's", () => {
