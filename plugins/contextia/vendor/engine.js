@@ -58,29 +58,96 @@ var awsAccessKeyId = {
 };
 
 // packages/engine/src/detectors/aws-secret-access-key.ts
-var ACCESS_KEY_ID = /\b(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|A3T[A-Z2-7])[A-Z2-7]{16}\b/;
-var SECRET = /(?<![A-Za-z0-9/+])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])/g;
+var ACCESS_KEY_ID = /\b(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|A3T[A-Z2-7])[A-Z2-7]{16}\b/g;
+var SECRET = /(?<![\w/+.-])[A-Za-z0-9/+]{40}(?![\w/+-]|\.\w)/g;
+var NEAR = 400;
+var NEAR_LINES = 3;
+var SHA1 = /^(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{40}$/;
+var QUERY_VALUE = /[?&][\w.~-]{1,64}=$/;
+var NAMED = /([A-Za-z_][\w.-]{0,63})\\?["']?[ \t]*[:=][ \t]*\\?["']?$/;
+var AWS_NAME = /aws|amazon|s3|secret.*(?:access|key)|(?:access|key).*secret|^secret$|pass|pwd|cred/i;
+var SCHEME = /\b(?:[Bb]earer|Basic|Token)[ \t]+$/;
+function namedOtherwise(text, start) {
+  const before = text.slice(Math.max(text.lastIndexOf("\n", start - 1) + 1, start - 128), start);
+  const name = NAMED.exec(before)?.[1];
+  return name !== void 0 && !AWS_NAME.test(name) || SCHEME.test(before);
+}
 var awsSecretAccessKey = {
   id: "aws_secret_access_key",
   label: "AWS secret access key",
   severity: "critical",
   defaultEnabled: true,
   scan(text) {
-    if (!ACCESS_KEY_ID.test(text)) return [];
-    return matchAll(SECRET, text);
+    const ids = [];
+    for (const m of text.matchAll(ACCESS_KEY_ID)) ids.push([m.index, m.index + m[0].length]);
+    if (ids.length === 0) return [];
+    const breaks = [];
+    for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) breaks.push(i);
+    const line = (p) => {
+      let lo = 0;
+      let hi = breaks.length;
+      while (lo < hi) {
+        const mid = lo + hi >> 1;
+        if (breaks[mid] < p) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const near = (from, to) => to - from <= NEAR && line(to) - line(from) <= NEAR_LINES;
+    const out = [];
+    let k = 0;
+    for (const m of text.matchAll(SECRET)) {
+      const start = m.index;
+      const end = start + 40;
+      if (SHA1.test(m[0]) || QUERY_VALUE.test(text.slice(Math.max(0, start - 66), start))) continue;
+      while (k < ids.length && ids[k][1] <= start) k++;
+      const before = ids[k - 1];
+      const after = ids[k];
+      const paired = before !== void 0 && near(before[1], start) || after !== void 0 && (after[0] < end || near(end, after[0]));
+      if (paired && !namedOtherwise(text, start)) out.push({ start, end, match: m[0] });
+    }
+    return out;
   },
   fixtures: {
     positives: [
       "AKIAIOSFODNN7EXAMPLE secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
       "ASIAJ4ZEXAMPLE7QABCD " + "a".repeat(40),
-      "AKIAIOSFODNN7EXAMPLE " + "Ab3dEf01".repeat(5)
+      "AKIAIOSFODNN7EXAMPLE " + "Ab3dEf01".repeat(5),
+      "AKIAIOSFODNN7EXAMPLE\n\n\n" + "Ab3dEf01".repeat(5),
+      // three lines below
+      "Ab3dEf01".repeat(5) + "\n\n\nAKIAIOSFODNN7EXAMPLE",
+      // three lines above
+      '{"AccessKeyId": "AKIAIOSFODNN7EXAMPLE", "SecretAccessKey": "' + "Ab3dEf01".repeat(5) + '"}',
+      // aws iam create-access-key
+      "new AWS.S3({ accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: '" + "Ab3dEf01".repeat(5) + "' })",
+      "Access key ID,Secret access key\nAKIAIOSFODNN7EXAMPLE," + "Ab3dEf01".repeat(5),
+      // the console's CSV
+      "username: AKIAIOSFODNN7EXAMPLE\npassword: " + "Ab3dEf01".repeat(5)
     ],
     negatives: [
       "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
       // lone secret, no access key id
       "AKIAIOSFODNN7EXAMPLE is only the key id here",
       // id present, no secret
-      "nothing sensitive at all in this text line"
+      "nothing sensitive at all in this text line",
+      "AKIAIOSFODNN7EXAMPLE\ncommit " + "0f3a9c1b7e".repeat(4),
+      // a git commit next to a key id
+      "AKIAIOSFODNN7EXAMPLE\n\n\n\n" + "Ab3dEf01".repeat(5),
+      // four lines below
+      "AKIAIOSFODNN7EXAMPLE " + "word ".repeat(90) + "Ab3dEf01".repeat(5),
+      // 450 characters away
+      "GET https://api.acme.io/v1/items?access_token=" + "Ab3dEf01".repeat(5) + "\naws_access_key_id = AKIAIOSFODNN7EXAMPLE",
+      // a URL's parameter
+      "LINEAR_API_KEY=lin_api_" + "Ab3dEf01".repeat(5) + "\nAWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+      // the tail of another token
+      "AKIAIOSFODNN7EXAMPLE\nauth: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0." + "Ab3dEf01".repeat(5),
+      // a JWT's signature
+      "AKIAIOSFODNN7EXAMPLE " + "Ab3dEf01".repeat(5) + "-v2",
+      // the start of a longer word
+      "COHERE_API_KEY=" + "Ab3dEf01".repeat(5) + "\nAWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+      // named as another key
+      '{"token": "' + "Ab3dEf01".repeat(5) + '"}\n[default]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE',
+      'curl -H "Authorization: Bearer ' + "Ab3dEf01".repeat(5) + '" "$API"\n[default]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE'
     ]
   }
 };
@@ -257,6 +324,39 @@ var stripeLiveKey = {
   }
 };
 
+// packages/engine/src/detectors/_armor.ts
+var BODY_LINE = /\r?\n(?:([A-Za-z0-9+/=]{4,})|[A-Za-z][A-Za-z-]{0,39}: [^\r\n]{0,200}|)[ \t]*(?=\r?\n|$)/y;
+function bodyEnd(text, from) {
+  let end = from;
+  let substantive = false;
+  BODY_LINE.lastIndex = from;
+  for (let m = BODY_LINE.exec(text); m !== null; m = BODY_LINE.exec(text)) {
+    if (m[1] !== void 0 && m[1].length >= 16) substantive = true;
+    end = BODY_LINE.lastIndex;
+  }
+  return substantive ? end : -1;
+}
+function armoredBlocks(text, begin, end) {
+  const out = [];
+  let e;
+  begin.lastIndex = 0;
+  let b = begin.exec(text);
+  while (b !== null) {
+    const headerEnd = b.index + b[0].length;
+    if (e === void 0 || e !== null && e.index < headerEnd) {
+      end.lastIndex = headerEnd;
+      e = end.exec(text);
+    }
+    begin.lastIndex = headerEnd;
+    const next = begin.exec(text);
+    const complete = e !== null && (next === null || e.index < next.index);
+    const stop = complete ? e.index + e[0].length : bodyEnd(text, headerEnd);
+    if (stop !== -1) out.push({ start: b.index, end: stop, match: text.slice(b.index, stop), complete });
+    b = next;
+  }
+  return out;
+}
+
 // packages/engine/src/detectors/private-key.ts
 var BEGIN = /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/g;
 var END = /-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----/g;
@@ -266,24 +366,14 @@ var privateKey = {
   severity: "critical",
   defaultEnabled: true,
   rationale: "A PEM private key authenticates as you; anyone who reads it can impersonate the key holder.",
-  scan(text) {
-    const out = [];
-    BEGIN.lastIndex = 0;
-    for (let b = BEGIN.exec(text); b !== null; b = BEGIN.exec(text)) {
-      END.lastIndex = b.index + b[0].length;
-      const e = END.exec(text);
-      if (e === null) break;
-      const end = e.index + e[0].length;
-      out.push({ start: b.index, end, match: text.slice(b.index, end) });
-      BEGIN.lastIndex = end;
-    }
-    return out;
-  },
+  scan: (text) => armoredBlocks(text, BEGIN, END).filter((b) => b.complete).map(({ start, end, match }) => ({ start, end, match })),
   fixtures: {
     positives: [
       "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX\n-----END RSA PRIVATE KEY-----",
       "-----BEGIN PRIVATE KEY-----\nMIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAw\n-----END PRIVATE KEY-----",
-      "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAA\n-----END OPENSSH PRIVATE KEY-----"
+      "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAA\n-----END OPENSSH PRIVATE KEY-----",
+      '{"private_key": "-----BEGIN PRIVATE KEY-----\\nMIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAw\\n-----END PRIVATE KEY-----\\n"}'
+      // JSON
     ],
     negatives: [
       "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIEAgAAuTANBgkqhkiG\n-----END CERTIFICATE-----",
@@ -293,15 +383,300 @@ var privateKey = {
   }
 };
 
+// packages/engine/src/detectors/_secret.ts
+var PLACEHOLDER = /^(?:[$<{[%*.]|your|my[_-]|nil$|null$|none$|true$|false$|undefined$)|example|dummy|placeholder|change_?me|replace|redacted|sample/i;
+var X_RUN = /xxxx|XXXX/;
+function isPlaceholder(value2) {
+  return PLACEHOLDER.test(value2) || X_RUN.test(value2);
+}
+var TEMPLATE = /\$\{|\{\{|%\(|#\{|%[sd]\b/;
+var PATH = /^(?:~|\.{1,2})?(?:\/[\w.@-]{1,40})+\/?$|^[A-Za-z]:\\|^[\w.@-]+(?:\/[\w.@-]+){2,}\/?$/;
+var NAMES_ITSELF = /pass(?:word|wd)|p[a4@]ss?w[o0]r?d|secret|token|credential|api_?key|private_?key/i;
+var CONSTANT_CASE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
+var NUMBERED = /^[A-Za-z]?[\d.:_-]+$/;
+var ESCAPES = /\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}/;
+var DOC_EXAMPLES = /s6BhdRkqt3|gX1fBat3bV|2YotnFZFEjr1zCsicMWpAA|tGzv3JOkF0XG5Qx2TlKWIA|mF_9\.B5f-4\.1JqM|SplxlOBeZQQYbYS6WxSbIA|AKIAIOSFODNN7EXAMPLE|wJalrXUtnFEMI\/K7MDENG|4eC39HqLyjWDarjtT1zdp7dc|TYooMQauvdEDq54NiTphI7jx/;
+var DEFAULT_PASSWORD = /^(?:test(?:ing)?|demo|admin|root|guest|user|default|qwerty|letmein|welcome|dev|local|pass(?:word)?|secret|changeme)\d{0,8}$/i;
+function isDefaultPassword(value2) {
+  return DEFAULT_PASSWORD.test(value2);
+}
+var URL = /^[a-z][a-z0-9+.-]*:\/\//i;
+var SHAPE = /[0-9]/;
+var BASE64ISH = /^(?=.{16})[A-Za-z0-9+/]+={0,2}$/;
+var MEMBER_CHAIN = /^[A-Za-z_$#][\w$#]*(?:\??\.#?[A-Za-z_$][\w$]*)+$/;
+function isBase64Bytes(value2) {
+  return BASE64ISH.test(value2) && value2.length % 4 === 0 && /[a-z]/.test(value2) && /[A-Z]/.test(value2) && SHAPE.test(value2);
+}
+function isPath(value2) {
+  return PATH.test(value2) && !isBase64Bytes(value2);
+}
+function encodesSecretShape(value2) {
+  const decoded3 = fromBase64(value2);
+  return decoded3 !== null && /^[\x20-\x7e]+$/.test(decoded3) && SHAPE.test(decoded3);
+}
+function isDocExample(value2) {
+  return DOC_EXAMPLES.test(value2);
+}
+function isSecretValue(value2, minLength = 8) {
+  if (value2.length < minLength) return false;
+  if (/\s/.test(value2)) return false;
+  if (isPlaceholder(value2) || isDefaultPassword(value2) || TEMPLATE.test(value2)) return false;
+  if (isPath(value2) || URL.test(value2)) return false;
+  if (NAMES_ITSELF.test(value2) || CONSTANT_CASE.test(value2) || NUMBERED.test(value2) || ESCAPES.test(value2)) return false;
+  if (isDocExample(value2)) return false;
+  if (/^(.)\1+$/.test(value2)) return false;
+  if (MEMBER_CHAIN.test(value2) && !value2.startsWith("eyJ")) return false;
+  if (BASE64ISH.test(value2) && namesItselfEncoded(value2)) return false;
+  return SHAPE.test(value2) || BASE64ISH.test(value2) && (/[+/=]/.test(value2) || encodesSecretShape(value2));
+}
+function namesItselfEncoded(value2) {
+  const decoded3 = fromBase64(value2);
+  return decoded3 !== null && /^[\x20-\x7e]+$/.test(decoded3) && (NAMES_ITSELF.test(decoded3) || isPlaceholder(decoded3));
+}
+function isKeyboardMash(value2) {
+  if (/[A-Z]/.test(value2) || /^[0-9a-f]+$/.test(value2)) return false;
+  return (value2.match(/[asdfghjkl]/g)?.length ?? 0) * 2 >= value2.length;
+}
+var WORDS_KEPT = 4096;
+var splitNames = /* @__PURE__ */ new Map();
+function words(name) {
+  const kept = splitNames.get(name);
+  if (kept !== void 0) return kept;
+  const split = name.replace(/pass[ _-]word/gi, "password").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w !== "");
+  if (splitNames.size >= WORDS_KEPT) splitNames.clear();
+  splitNames.set(name, split);
+  return split;
+}
+var SECRET_WORD = /* @__PURE__ */ new Set([
+  "password",
+  "passwd",
+  "passphrase",
+  "passcode",
+  "pwd",
+  "secret",
+  "token",
+  "credential",
+  "credentials",
+  "apikey",
+  "salt"
+]);
+var KEY_QUALIFIER = /* @__PURE__ */ new Set([
+  "api",
+  "access",
+  "secret",
+  "private",
+  "auth",
+  "signing",
+  "sign",
+  "encryption",
+  "encrypt",
+  "master",
+  "client",
+  "license",
+  "session",
+  "subscription",
+  "app",
+  "account",
+  "service",
+  "storage",
+  "admin",
+  "sas",
+  "webhook",
+  "hmac",
+  "jwt",
+  "shared",
+  "nonce",
+  "logged",
+  "secure"
+]);
+var NOT_THE_SECRET = /* @__PURE__ */ new Set([
+  "max",
+  "min",
+  "num",
+  "next",
+  "page",
+  "continuation",
+  "pagination",
+  "prompt",
+  "completion",
+  "cached",
+  "total",
+  "input",
+  "output",
+  "reasoning",
+  "is",
+  "has",
+  "use",
+  "show",
+  "enable",
+  "enabled",
+  "forgot",
+  "reset",
+  "type",
+  "hash",
+  "hashed",
+  "name",
+  "id",
+  "ref",
+  "url",
+  "uri",
+  "endpoint",
+  "path",
+  "file",
+  "length",
+  "count",
+  "limit",
+  "ttl",
+  "expiry",
+  "expires",
+  "expiration",
+  "policy",
+  "hint",
+  "label",
+  "placeholder",
+  "field",
+  "regex",
+  "pattern",
+  "format",
+  "header",
+  "param",
+  "prefix",
+  "mode",
+  "required",
+  "validation",
+  "validator",
+  "strength",
+  "provider",
+  "manager",
+  "class",
+  "kind",
+  "size",
+  "index",
+  "location",
+  "source",
+  "version",
+  "template",
+  "store",
+  "dir",
+  "timeout",
+  "duration",
+  "lifetime",
+  "usage",
+  "public",
+  "csrf",
+  "xsrf",
+  "idempotency",
+  "cache",
+  "partition",
+  "sort",
+  "primary",
+  "foreign"
+]);
+var PHRASE_ABOUT = /* @__PURE__ */ new Set([
+  "max",
+  "min",
+  "num",
+  "next",
+  "page",
+  "continuation",
+  "pagination",
+  "prompt",
+  "completion",
+  "cached",
+  "total",
+  "input",
+  "output",
+  "reasoning",
+  "reset",
+  "public",
+  "csrf",
+  "xsrf",
+  "idempotency",
+  "cache",
+  "partition",
+  "sort",
+  "primary",
+  "foreign"
+]);
+function isAboutWord(word) {
+  return PHRASE_ABOUT.has(word.toLowerCase());
+}
+var PASSWORD_WORD = /* @__PURE__ */ new Set(["password", "passwd", "pwd", "passphrase", "passcode", "pass", "pw"]);
+function minLengthFor(name) {
+  const w = words(name);
+  return PASSWORD_WORD.has(w[w.length - 1]) ? 8 : 16;
+}
+function isSecretName(name) {
+  const w = words(name);
+  if (w.length === 0 || w.some((x) => NOT_THE_SECRET.has(x))) return false;
+  const last = w[w.length - 1];
+  const qualified = w.slice(0, -1);
+  if (last === "token" && qualified.includes("client")) return false;
+  if (SECRET_WORD.has(last)) return true;
+  if (last === "key") return qualified.some((x) => KEY_QUALIFIER.has(x));
+  if (last === "base") return qualified.includes("secret");
+  return (last === "pass" || last === "pw") && qualified.length > 0;
+}
+function isCredentialPair(decoded3) {
+  const colon = decoded3.indexOf(":");
+  if (colon < 1 || colon === decoded3.length - 1) return false;
+  if (!/^[\x20-\x7e]+$/.test(decoded3)) return false;
+  return !isDocExample(decoded3) && !/^(?:user(?:name)?|admin|test|foo|aladdin):(?:pass(?:word)?|secret|test|bar|open sesame)$/i.test(decoded3);
+}
+var B64_CHAR = new Uint8Array(128);
+for (let c = 0; c < 128; c++) B64_CHAR[c] = /[A-Za-z0-9+/_-]/.test(String.fromCharCode(c)) ? 1 : 0;
+function base64Runs(text, min) {
+  const out = [];
+  const n = text.length;
+  let start = -1;
+  for (let i = 0; i <= n; i++) {
+    const c = i < n ? text.charCodeAt(i) : 0;
+    if (c < 128 && B64_CHAR[c] === 1) {
+      if (start === -1) start = i;
+      continue;
+    }
+    if (start !== -1 && i - start >= min) {
+      let end = i;
+      while (end - i < 2 && text.charCodeAt(end) === 61) end++;
+      if (text.charCodeAt(end) !== 61) out.push([start, end]);
+    }
+    start = -1;
+  }
+  return out;
+}
+var B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function fromBase64(input) {
+  const s = input.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
+  if (s.length % 4 === 1 || !/^[A-Za-z0-9+/]*$/.test(s)) return null;
+  let out = "";
+  let bits = 0;
+  let acc = 0;
+  for (const ch of s) {
+    acc = acc << 6 | B64_ALPHABET.indexOf(ch);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out += String.fromCharCode(acc >> bits & 255);
+    }
+  }
+  return out;
+}
+
 // packages/engine/src/detectors/env-secret.ts
 var RE9 = /(?:^|\n)[ \t]*(?:export[ \t]+)?[A-Z0-9_]{0,64}(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|ENCRYPT(?:ION)?_?KEY|SIGN(?:ING)?_?KEY|MASTER_?KEY|SESSION_?KEY|AUTH|CREDENTIAL)[A-Z0-9_]{0,64}[ \t]*=[ \t]*['"]?([^\s'"#]{8,})['"]?/gi;
 var INLINE = /(?<![A-Za-z0-9_])[A-Z0-9_]{0,64}(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|ENCRYPT(?:ION)?_?KEY|SIGN(?:ING)?_?KEY|MASTER_?KEY|SESSION_?KEY|AUTH|CREDENTIAL)[A-Z0-9_]{0,64}=['"]?([^\s'"#]{8,})['"]?/g;
 var CODE_CHARS = /[(){}\[\],;]/;
-var PLACEHOLDER = /^\$[{(A-Za-z_]|^<|^your_|^changeme$|^x{3,}$|^\.{3,}$/i;
+var PLACEHOLDER2 = /^\$[{(A-Za-z_]|^<|^your_|^changeme$|^x{3,}$|^\.{3,}$/i;
 var CODE_TAIL = /[;,)}\]]$/;
 var SECRET_SHAPE = /[0-9+/=]/;
 var REGEX_LITERAL = /^\/.+\/[a-z]*$/;
 var SHELL_DIRS = /(?:^|[^A-Z0-9_])(?:OLD)?PWD[ \t]*=/;
+var URL2 = /^[a-z][a-z0-9+.-]*:\/\//i;
+var URL_CREDENTIAL = /@|\?|\/(?=[A-Za-z_-]*\d)(?=[\d_-]*[A-Za-z])[A-Za-z0-9_-]{20,}(?:\/|$)/;
+var HOSTNAME = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+function isLocation(value2) {
+  return URL2.test(value2) && !URL_CREDENTIAL.test(value2) || isPath(value2) || HOSTNAME.test(value2);
+}
 var envSecret = {
   id: "env_secret",
   label: "Secret in KEY=value",
@@ -312,14 +687,16 @@ var envSecret = {
     const seen = /* @__PURE__ */ new Set();
     for (const re of [RE9, INLINE]) {
       for (const m of text.matchAll(re)) {
-        const value2 = re === INLINE ? m[1].replace(/[.,;:)\]}]+$/, "") : m[1];
+        const value2 = re === INLINE ? m[1].replace(/[.,;:)\]}`]+$/, "") : m[1];
         if (value2.length < 8) continue;
         if (re === INLINE && CODE_CHARS.test(value2)) continue;
-        if (PLACEHOLDER.test(value2)) continue;
+        if (PLACEHOLDER2.test(value2)) continue;
+        if (isDefaultPassword(value2) || isDocExample(value2)) continue;
         if (CODE_TAIL.test(value2)) continue;
         if (!SECRET_SHAPE.test(value2)) continue;
         if (REGEX_LITERAL.test(value2)) continue;
         if (SHELL_DIRS.test(m[0])) continue;
+        if (isLocation(value2)) continue;
         const start = m.index + m[0].lastIndexOf(value2);
         if (seen.has(start)) continue;
         seen.add(start);
@@ -335,8 +712,14 @@ var envSecret = {
       "AUTH_TOKEN=abcd1234efgh5678",
       "ENCRYPTION_KEY=QEDirqDwyxx1T7jt3nDmSvDLNdLao=",
       "SIGNING_KEY=abcd1234efgh5678",
-      "OPENAI_API_KEY=sk-proj1234567890abcd python app.py"
+      "OPENAI_API_KEY=sk-proj1234567890abcd python app.py",
       // inline, before a command
+      "REDIS_AUTH_URL=redis://:Tr5x9abQ2@cache:6379/0",
+      // a URL with a password in it
+      "SLACK_TOKEN_URL=https://hooks.acme.io/T0001/B0002/Zk3pQ9wLx7Rt2Vb8Nc4M",
+      // a URL that is the credential
+      "AUTH_SECRET=E/8TCf/D/xkWgBkQHhQZCRUWoJ8ZCAAf"
+      // base64 with slashes, not a path
     ],
     negatives: [
       "DEBUG=true",
@@ -363,23 +746,50 @@ var envSecret = {
       // what is left once the sentence's punctuation is off is too short to be a value
       "OLDPWD=/home/dev/projects/app2",
       // the shell's previous directory, from `env`
-      "HOME=/home/dev\nPWD=/home/dev/src/api2\nSHELL=/bin/bash"
+      "HOME=/home/dev\nPWD=/home/dev/src/api2\nSHELL=/bin/bash",
+      "NEXTAUTH_URL=http://localhost:3000",
+      // where the auth service runs
+      "OAUTH_TOKEN_URL=https://auth.acme.io/oauth2/v1/token",
+      "AUTH0_DOMAIN=acme.eu.auth0.com",
+      // a hostname
+      "GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/google/sa-2.json",
+      // the path of a key file
+      "export GITHUB_TOKEN_PATH=./secrets/gh-token.txt"
     ]
   }
 };
 
 // packages/engine/src/detectors/db-connection-string.ts
 var TAIL = /[^\s:@/]*:[^\s:@/]+@[^\s/]+/y;
-var SCHEME = /[A-Za-z0-9+.-]/;
+var SCHEME2 = /[A-Za-z0-9+.-]/;
 var LETTER = /[A-Za-z]/;
 var WORD = /[A-Za-z0-9_]/;
 var isWord = (c) => c !== void 0 && WORD.test(c);
-function scanConnectionStrings(text) {
+var STAND_IN = /^(?:\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\{\{.*\}\}|%\([^)]*\)s|%[A-Za-z_][A-Za-z0-9_]*%|<[^>]*>|\*{3,}|x{3,})$/i;
+var ESCAPED = /^%[0-9A-Fa-f]{2}/;
+function standsIn(password) {
+  return STAND_IN.test(password) || !ESCAPED.test(password) && isPlaceholder(password);
+}
+var LOCAL_HOST = /^(?:[A-Za-z][\w-]*|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|host\.docker\.internal|(?:[\w-]+\.)*(?:example\.(?:com|net|org)|example|test|invalid|localhost|local))$/i;
+var HOST = /^(?:\[[^\]]*\]|[^:/?#,]*)/;
+function isWeak(user, password) {
+  return isDefaultPassword(password) || user.toLowerCase() === password.toLowerCase() || user !== "" && !isCredentialPair(`${user}:${password}`);
+}
+function carriesPassword(url) {
+  const credentials = url.slice(url.indexOf("://") + 3);
+  const colon = credentials.indexOf(":");
+  const sign = credentials.indexOf("@");
+  const user = credentials.slice(0, colon);
+  const password = credentials.slice(colon + 1, sign);
+  if (standsIn(password)) return false;
+  return !isWeak(user, password) || !LOCAL_HOST.test(HOST.exec(credentials.slice(sign + 1))[0]);
+}
+function connectionStrings(text) {
   const out = [];
   let from = 0;
   for (let at = text.indexOf("://", from); at !== -1; at = text.indexOf("://", from)) {
     let run = at;
-    while (run > 0 && SCHEME.test(text[run - 1])) run--;
+    while (run > 0 && SCHEME2.test(text[run - 1])) run--;
     let start = run;
     while (start < at && !(LETTER.test(text[start]) && isWord(text[start - 1]) === false)) start++;
     TAIL.lastIndex = at + 3;
@@ -399,19 +809,45 @@ var dbConnectionString = {
   label: "Connection string with credentials",
   severity: "critical",
   defaultEnabled: true,
-  scan: scanConnectionStrings,
+  scan: (text) => connectionStrings(text).filter((m) => carriesPassword(m.match)),
   fixtures: {
     positives: [
       "postgres://admin:s3cret@db.example.com:5432/app",
       "mongodb://user:pass@cluster0.mongodb.net",
-      "redis://:password@10.0.0.1:6379"
+      "redis://:password@10.0.0.1:6379",
+      "postgres://app:Xk9#mQ2vL8pR@db",
+      // a real password, at a compose service
+      "postgres://app:%40Xk9mQ2vL8pR@db.internal:5432/app",
+      // percent-encoded
+      "postgres://postgres:postgres@prod-db.c9x.eu-west-1.rds.amazonaws.com/app"
+      // a default, in use
     ],
     negatives: [
       "https://example.com/path",
       // no inline credentials
       "postgres://localhost:5432/db",
       // host:port, no user:pass@
-      "just a sentence, not a url"
+      "just a sentence, not a url",
+      "DATABASE_URL=postgres://app:${POSTGRES_PASSWORD}@db:5432/app",
+      // a variable the compose file fills in
+      "redis://:$REDIS_PASSWORD@cache:6379/0",
+      // a shell variable
+      "connecting to postgres://app:****@db.internal:5432/app",
+      // masked in a log
+      "mongodb://{{.Values.user}}:{{.Values.password}}@mongo:27017",
+      // a Helm template
+      "postgres://app:%DB_PASS%@db:5432/app",
+      // a Windows variable
+      "mysql://root:example@db/app",
+      // what a compose example writes
+      "DATABASE_URL=postgres://postgres:postgres@localhost:5432/app",
+      // the image's default, on this machine
+      "postgresql://user:password@host/db",
+      // the documentation's
+      "redis://:password@redis:6379",
+      // a compose service
+      "mongodb://admin:test1234@mongo.test:27017"
+      // a test password at a test domain
     ]
   }
 };
@@ -872,272 +1308,19 @@ var iban = {
   }
 };
 
-// packages/engine/src/detectors/_secret.ts
-var PLACEHOLDER2 = /^(?:[$<{[%*.]|your|my[_-]|nil$|null$|none$|true$|false$|undefined$)|x{4}|example|dummy|placeholder|change_?me|replace|redacted|sample/i;
-var TEMPLATE = /\$\{|\{\{|%\(|#\{|%[sd]\b/;
-var PATH = /^(?:~|\.{1,2})?(?:\/[\w.@-]{1,40})+\/?$|^[A-Za-z]:\\|^[\w.@-]+(?:\/[\w.@-]+){2,}\/?$/;
-var NAMES_ITSELF = /pass(?:word|wd)|p[a4@]ss?w[o0]r?d|secret|token|credential|api_?key|private_?key/i;
-var CONSTANT_CASE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
-var NUMBERED = /^[A-Za-z]?[\d.:_-]+$/;
-var ESCAPES = /\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}/;
-var DOC_EXAMPLES = /s6BhdRkqt3|gX1fBat3bV|2YotnFZFEjr1zCsicMWpAA|tGzv3JOkF0XG5Qx2TlKWIA|mF_9\.B5f-4\.1JqM|SplxlOBeZQQYbYS6WxSbIA|AKIAIOSFODNN7EXAMPLE|wJalrXUtnFEMI\/K7MDENG/;
-var URL = /^[a-z][a-z0-9+.-]*:\/\//i;
-var SHAPE = /[0-9]/;
-var BASE64ISH = /^(?=.{16})[A-Za-z0-9+/]+={0,2}$/;
-var MEMBER_CHAIN = /^[A-Za-z_$#][\w$#]*(?:\??\.#?[A-Za-z_$][\w$]*)+$/;
-function isDocExample(value2) {
-  return DOC_EXAMPLES.test(value2);
-}
-function isSecretValue(value2, minLength = 8) {
-  if (value2.length < minLength) return false;
-  if (/\s/.test(value2)) return false;
-  if (PLACEHOLDER2.test(value2) || TEMPLATE.test(value2)) return false;
-  if (PATH.test(value2) || URL.test(value2)) return false;
-  if (NAMES_ITSELF.test(value2) || CONSTANT_CASE.test(value2) || NUMBERED.test(value2) || ESCAPES.test(value2)) return false;
-  if (isDocExample(value2)) return false;
-  if (/^(.)\1+$/.test(value2)) return false;
-  if (MEMBER_CHAIN.test(value2) && !value2.startsWith("eyJ")) return false;
-  if (BASE64ISH.test(value2) && namesItselfEncoded(value2)) return false;
-  return SHAPE.test(value2) || BASE64ISH.test(value2) && /[+/=]/.test(value2);
-}
-function namesItselfEncoded(value2) {
-  const decoded3 = fromBase64(value2);
-  return decoded3 !== null && /^[\x20-\x7e]+$/.test(decoded3) && (NAMES_ITSELF.test(decoded3) || PLACEHOLDER2.test(decoded3));
-}
-function isKeyboardMash(value2) {
-  if (/[A-Z]/.test(value2)) return false;
-  return (value2.match(/[asdfghjkl]/g)?.length ?? 0) * 2 >= value2.length;
-}
-var WORDS_KEPT = 4096;
-var splitNames = /* @__PURE__ */ new Map();
-function words(name) {
-  const kept = splitNames.get(name);
-  if (kept !== void 0) return kept;
-  const split = name.replace(/pass[ _-]word/gi, "password").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w !== "");
-  if (splitNames.size >= WORDS_KEPT) splitNames.clear();
-  splitNames.set(name, split);
-  return split;
-}
-var SECRET_WORD = /* @__PURE__ */ new Set([
-  "password",
-  "passwd",
-  "passphrase",
-  "passcode",
-  "pwd",
-  "secret",
-  "token",
-  "credential",
-  "credentials",
-  "apikey",
-  "salt"
-]);
-var KEY_QUALIFIER = /* @__PURE__ */ new Set([
-  "api",
-  "access",
-  "secret",
-  "private",
-  "auth",
-  "signing",
-  "sign",
-  "encryption",
-  "encrypt",
-  "master",
-  "client",
-  "license",
-  "session",
-  "subscription",
-  "app",
-  "account",
-  "service",
-  "storage",
-  "admin",
-  "sas",
-  "webhook",
-  "hmac",
-  "jwt",
-  "shared",
-  "nonce",
-  "logged",
-  "secure"
-]);
-var NOT_THE_SECRET = /* @__PURE__ */ new Set([
-  "max",
-  "min",
-  "num",
-  "next",
-  "page",
-  "continuation",
-  "pagination",
-  "prompt",
-  "completion",
-  "cached",
-  "total",
-  "input",
-  "output",
-  "reasoning",
-  "is",
-  "has",
-  "use",
-  "show",
-  "enable",
-  "enabled",
-  "forgot",
-  "reset",
-  "type",
-  "hash",
-  "hashed",
-  "name",
-  "id",
-  "ref",
-  "url",
-  "uri",
-  "endpoint",
-  "path",
-  "file",
-  "length",
-  "count",
-  "limit",
-  "ttl",
-  "expiry",
-  "expires",
-  "expiration",
-  "policy",
-  "hint",
-  "label",
-  "placeholder",
-  "field",
-  "regex",
-  "pattern",
-  "format",
-  "header",
-  "param",
-  "prefix",
-  "mode",
-  "required",
-  "validation",
-  "validator",
-  "strength",
-  "provider",
-  "manager",
-  "class",
-  "kind",
-  "size",
-  "index",
-  "location",
-  "source",
-  "version",
-  "template",
-  "store",
-  "dir",
-  "timeout",
-  "duration",
-  "lifetime",
-  "usage",
-  "public",
-  "csrf",
-  "xsrf",
-  "idempotency",
-  "cache",
-  "partition",
-  "sort",
-  "primary",
-  "foreign"
-]);
-var PHRASE_ABOUT = /* @__PURE__ */ new Set([
-  "max",
-  "min",
-  "num",
-  "next",
-  "page",
-  "continuation",
-  "pagination",
-  "prompt",
-  "completion",
-  "cached",
-  "total",
-  "input",
-  "output",
-  "reasoning",
-  "reset",
-  "public",
-  "csrf",
-  "xsrf",
-  "idempotency",
-  "cache",
-  "partition",
-  "sort",
-  "primary",
-  "foreign"
-]);
-function isAboutWord(word) {
-  return PHRASE_ABOUT.has(word.toLowerCase());
-}
-var PASSWORD_WORD = /* @__PURE__ */ new Set(["password", "passwd", "pwd", "passphrase", "passcode", "pass", "pw"]);
-function minLengthFor(name) {
-  const w = words(name);
-  return PASSWORD_WORD.has(w[w.length - 1]) ? 8 : 16;
-}
-function isSecretName(name) {
-  const w = words(name);
-  if (w.length === 0 || w.some((x) => NOT_THE_SECRET.has(x))) return false;
-  const last = w[w.length - 1];
-  const qualified = w.slice(0, -1);
-  if (last === "token" && qualified.includes("client")) return false;
-  if (SECRET_WORD.has(last)) return true;
-  if (last === "key") return qualified.some((x) => KEY_QUALIFIER.has(x));
-  if (last === "base") return qualified.includes("secret");
-  return (last === "pass" || last === "pw") && qualified.length > 0;
-}
-function isCredentialPair(decoded3) {
-  const colon = decoded3.indexOf(":");
-  if (colon < 1 || colon === decoded3.length - 1) return false;
-  if (!/^[\x20-\x7e]+$/.test(decoded3)) return false;
-  return !isDocExample(decoded3) && !/^(?:user(?:name)?|admin|test|foo|aladdin):(?:pass(?:word)?|secret|test|bar|open sesame)$/i.test(decoded3);
-}
-var B64_CHAR = new Uint8Array(128);
-for (let c = 0; c < 128; c++) B64_CHAR[c] = /[A-Za-z0-9+/_-]/.test(String.fromCharCode(c)) ? 1 : 0;
-function base64Runs(text, min) {
-  const out = [];
-  const n = text.length;
-  let start = -1;
-  for (let i = 0; i <= n; i++) {
-    const c = i < n ? text.charCodeAt(i) : 0;
-    if (c < 128 && B64_CHAR[c] === 1) {
-      if (start === -1) start = i;
-      continue;
-    }
-    if (start !== -1 && i - start >= min) {
-      let end = i;
-      while (end - i < 2 && text.charCodeAt(end) === 61) end++;
-      if (text.charCodeAt(end) !== 61) out.push([start, end]);
-    }
-    start = -1;
-  }
-  return out;
-}
-var B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-function fromBase64(input) {
-  const s = input.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
-  if (s.length % 4 === 1 || !/^[A-Za-z0-9+/]*$/.test(s)) return null;
-  let out = "";
-  let bits = 0;
-  let acc = 0;
-  for (const ch of s) {
-    acc = acc << 6 | B64_ALPHABET.indexOf(ch);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out += String.fromCharCode(acc >> bits & 255);
-    }
-  }
-  return out;
-}
-
 // packages/engine/src/detectors/vendor-named.ts
 var NAMED_BEFORE = 120;
 var NAMED_AFTER = 60;
+var ASSIGNS = /^[ \t]*(?:export[ \t]+|-[ \t]+)?["']?[A-Za-z_][\w.-]{0,63}["']?[ \t]*[:=][ \t]*(?![|>][-+]?[ \t]*\r?$)\S/;
 function namedNear(text, start, end, names) {
-  return names.test(text.slice(Math.max(0, start - NAMED_BEFORE), start) + "\n" + text.slice(end, end + NAMED_AFTER));
+  const before = text.slice(Math.max(0, start - NAMED_BEFORE), start).split("\n");
+  const after = text.slice(end, end + NAMED_AFTER).split("\n");
+  const near = [before[before.length - 1], after[0]];
+  const above = before.length > 1 ? before[before.length - 2] : "";
+  const below = after.length > 1 ? after[1] : "";
+  if (!ASSIGNS.test(above)) near.unshift(above);
+  if (!ASSIGNS.test(below)) near.push(below);
+  return names.test(near.join("\n"));
 }
 function vendor(spec) {
   return {
@@ -1255,8 +1438,38 @@ var ethereumPrivateKey = vendor({
   names: /priv(?:ate)?[ _-]?key|wallet[ _-]?(?:key|secret)|signer[ _-]?key|deployer[ _-]?key|mnemonic|metamask/i,
   check: (value2) => !/^(?:0x)?(.)\1+$/.test(value2),
   fixtures: {
-    positives: [`PRIVATE_KEY=0x${rep("4c0883a69102937d", 4)}`, `my metamask private key is ${rep("a1b2c3d4e5f60718", 4)}`],
-    negatives: [`tx 0x${rep("4c0883a69102937d", 4)}`, `sha256: ${rep("a1b2c3d4e5f60718", 4)}`, `PRIVATE_KEY=0x${"0".repeat(64)}`]
+    positives: [
+      `PRIVATE_KEY=0x${rep("4c0883a69102937d", 4)}`,
+      `my metamask private key is ${rep("a1b2c3d4e5f60718", 4)}`,
+      `deployer private key:
+${rep("4c0883a69102937d", 4)}`,
+      // the line above
+      `${rep("a1b2c3d4e5f60718", 4)}
+(the wallet key for staging)`,
+      // the line below
+      `signer:
+  private_key: |
+    ${rep("4c0883a69102937d", 4)}`
+      // a YAML block under its name
+    ],
+    negatives: [
+      `tx 0x${rep("4c0883a69102937d", 4)}`,
+      `sha256: ${rep("a1b2c3d4e5f60718", 4)}`,
+      `PRIVATE_KEY=0x${"0".repeat(64)}`,
+      `image sha256:${rep("a1b2c3d4e5f60718", 4)}
+# settings
+DEPLOYER_PRIVATE_KEY=0x...`,
+      // a name two lines below
+      `PRIVATE_KEY=0x...
+# build
+sha256:${rep("a1b2c3d4e5f60718", 4)}`,
+      // and two lines above
+      `CHECKSUM_SHA256=${rep("a1b2c3d4e5f60718", 4)}
+WALLET_PRIVATE_KEY=0x...`,
+      // a name that has a value of its own
+      `WALLET_PRIVATE_KEY: 0x...
+  checksum: ${rep("a1b2c3d4e5f60718", 4)}`
+    ]
   }
 });
 var vendorNamed = [
@@ -1955,7 +2168,19 @@ var indiaAadhaar = {
 
 // packages/engine/src/detectors/http-auth-header.ts
 var AUTHORIZATION = /(?<![\w-])(["']?)(?:Proxy-)?Authorization\1[ \t]{0,3}([:=])[ \t]{0,3}(["'`]?)(?:(Bearer|Basic|Token|Bot|SSWS|ApiKey|Api-Key|Key|OAuth|JWT|Splunk|GenieKey)[ \t]+)?([^\s"'`,;()[\]{}<>]{1,4096})/gi;
-var NAMED = /(?<![\w-])(["']?)((?:[A-Za-z0-9]{1,24}-){1,4}(?:Key|Token|Secret|Password))\1[ \t]{0,3}:[ \t]{0,3}(["'`]?)([^\s"'`,;()[\]{}<>]{1,4096})/gi;
+var NAMED2 = /(?<![\w-])(["']?)((?:[A-Za-z0-9]{1,24}-){1,4}(?:Key|Token|Secret|Password))\1[ \t]{0,3}:[ \t]{0,3}(["'`]?)([^\s"'`,;()[\]{}<>]{1,4096})/gi;
+var CURL_USER = /-(?<![\w-]-)(?:u[ \t]*|-user[ \t]+)(["']?)([^\s:"']{0,128}):([^\s"']{0,256})\1(?![^\s"'])/g;
+var CURL2 = /\bcurl\b/i;
+function commandBefore(text, at) {
+  let start = text.lastIndexOf("\n", at - 1) + 1;
+  while (start > 0 && at - start < 4096) {
+    let last = start - 2;
+    if (text[last] === "\r") last--;
+    if (!/[\\^`]/.test(text.charAt(last))) break;
+    start = text.lastIndexOf("\n", last) + 1;
+  }
+  return text.slice(start, at);
+}
 var SCHEME_WORD = /^(?:Digest|Negotiate|NTLM|Signature|AWS4-HMAC-SHA256|HMAC-SHA256|Hawk)$/i;
 var NOT_SECRET_HEADER = /* @__PURE__ */ new Set(["websocket", "sec", "request", "correlation", "trace", "span", "nonce", "continuation", "csrf", "xsrf", "idempotency", "cache", "partition"]);
 function isBasicPair(value2) {
@@ -1974,7 +2199,7 @@ var httpAuthHeader = {
   scan(text) {
     const out = [];
     const authorization = /authorization/i.test(text) ? text.matchAll(AUTHORIZATION) : [];
-    const named = /-(?:key|token|secret|password)/i.test(text) ? text.matchAll(NAMED) : [];
+    const named = /-(?:key|token|secret|password)/i.test(text) ? text.matchAll(NAMED2) : [];
     for (const m of authorization) {
       if ((m[1] !== "" || m[2] === "=") && m[3] === "") continue;
       const scheme = m[4];
@@ -1983,6 +2208,20 @@ var httpAuthHeader = {
       if (!ok) continue;
       const start = m.index + m[0].length - value2.length;
       out.push({ start, end: start + value2.length, match: value2 });
+    }
+    const curl = CURL2.test(text) && /-u|--user/.test(text) ? text.matchAll(CURL_USER) : [];
+    for (const m of curl) {
+      if (!CURL2.test(commandBefore(text, m.index))) continue;
+      const user = m[2];
+      const password = m[1] === "" ? m[3].replace(/[.,;)\]}`]+$/, "") : m[3];
+      const userStart = m.index + m[0].length - m[1].length - m[3].length - 1 - user.length;
+      if (password === "") {
+        if (isCredential(user)) out.push({ start: userStart, end: userStart + user.length, match: user });
+        continue;
+      }
+      if (!isSecretValue(password) || !isCredentialPair(`${user}:${password}`)) continue;
+      const start = userStart + user.length + 1;
+      out.push({ start, end: start + password.length, match: password });
     }
     for (const m of named) {
       if (m[1] !== "" && m[3] === "") continue;
@@ -2009,8 +2248,15 @@ var httpAuthHeader = {
       "Authorization: SSWS 00Zk3pQ9wLx7Rt2Vb8Nc4MaBcDeFgHiJkL",
       "authorization: ZkpQwLxRtVbNcMaBcDeFgHiJ",
       // no scheme, letters only but long and mixed case
-      "X-Riot-Key: Zk3pQ9wLx7Rt2Vb8Nc4M"
+      "X-Riot-Key: Zk3pQ9wLx7Rt2Vb8Nc4M",
       // a custom header with a plain `key`
+      'curl -u "deploy:Tr5x9!abQ" "$API/upload"',
+      // curl sends it as Basic
+      "curl -fsS --user admin:Tr5x9abQ2 https://registry.acme.io/v2/_catalog",
+      "curl -X POST https://api.acme.io/v1/send \\\n  -u 'api:Zk3pQ9wLx7Rt2Vb8Nc4M' \\\n  -d to=ops@acme.io",
+      // continued lines
+      "curl https://api.acme.io/v1/charges -u Zk3pQ9wLx7Rt2Vb8Nc4M:"
+      // the key as the user, no password
     ],
     negatives: [
       "Authorization: Bearer YOUR_API_KEY",
@@ -2047,14 +2293,26 @@ var httpAuthHeader = {
       // "user:", no password
       "Authorization: Basic OnBhc3N3b3Jk",
       // ":password", no user
-      "Authorization: Basic AWE6YgI="
+      "Authorization: Basic AWE6YgI=",
       // bytes, not text
+      'curl -u "$DEPLOY_USER:$DEPLOY_PASSWORD" "$API/upload"',
+      // variables
+      "curl -u user:password https://api.acme.io",
+      // the documentation pair
+      "curl -u deploy https://api.acme.io",
+      // no password: curl asks for it
+      "docker run -u app:Tr5x9abQ2 alpine id",
+      // a user and a group, not curl
+      "curl https://api.acme.io/a\ndocker run -u app:Tr5x9abQ2 alpine id",
+      // curl on another command
+      "curl -u Zk3pQ9wLx7:"
+      // a short user with no password
     ]
   }
 };
 
 // packages/engine/src/detectors/secret-assignment.ts
-var KEYWORD = "pass(?:[ _-]?word|wd|phrase|code)?|pwd|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|auth[ _-]?key|signing[ _-]?key|encryption[ _-]?key|master[ _-]?key|client[ _-]?secret|credentials?|salt";
+var KEYWORD = "pass(?:[ _-]?word|wd|phrase|code)?|pwd|secret|token|api[ _.-]?key|access[ _.-]?key|private[ _.-]?key|auth[ _.-]?key|signing[ _.-]?key|encryption[ _.-]?key|master[ _.-]?key|client[ _.-]?secret|credentials?|salt";
 var NAME = `[A-Za-z0-9_.-]{0,40}(?:${KEYWORD})[A-Za-z0-9_.-]{0,40}`;
 var ASSIGN = new RegExp(
   `(?<![A-Za-z0-9_.$@-])(["']?)(${NAME})\\1([ \\t]{0,3}(?::=|=>|[:=](?!=))[ \\t]{0,3})(?:"([^"\\r\\n]{1,256})"|'([^'\\r\\n]{1,256})'|\`([^\`\\r\\n]{1,256})\`|((?:[^\\s"'\`,;(){}\\[\\]<>|&]|&(?![A-Za-z_][\\w.-]{0,40}=)){1,256}))`,
@@ -2072,6 +2330,12 @@ function isCodeAssignment(text, nameStart, separator, valueStart, value2) {
   if (!/^[A-Za-z_$][\w$]*$/.test(value2) || !/[ \t]=|=[ \t]/.test(separator)) return false;
   return nameStart > 0 && text[nameStart - 1] !== "\n";
 }
+var BARE_PASS = /^(?:pass|pw)$/i;
+var USER_BEFORE = /(?:^|[^\w-])["']?(?:user(?:name)?|login)["']?[ \t]{0,3}[:=]/i;
+function isPasswordAfterUser(text, nameStart, name) {
+  return BARE_PASS.test(name) && USER_BEFORE.test(text.slice(Math.max(0, nameStart - 120), nameStart));
+}
+var NETRC = /\b(?:machine[ \t]+[^\s]{1,253}|default)\s{1,40}login[ \t]+[^\s]{1,256}\s{1,40}password[ \t]+([^\s]{1,256})/g;
 function isAboutTheSecret(text, nameStart) {
   const before = /([A-Za-z]+) $/.exec(text.slice(Math.max(0, nameStart - 30), nameStart));
   return before !== null && isAboutWord(before[1]);
@@ -2115,7 +2379,7 @@ var secretAssignment = {
         const at = spanStart + m.index;
         const before = text[at - 1];
         if (before === "?" || before === "&") continue;
-        if (!isSecretName(m[2]) || isAboutTheSecret(text, at)) continue;
+        if (!(isSecretName(m[2]) || isPasswordAfterUser(text, at + m[1].length, m[2])) || isAboutTheSecret(text, at)) continue;
         const bare = m[7];
         if (m[1] !== "" && bare !== void 0 && /^[A-Za-z_$][\w$]*$/.test(bare)) continue;
         const value2 = m[4] ?? m[5] ?? m[6] ?? bare;
@@ -2132,6 +2396,10 @@ var secretAssignment = {
       const value2 = m[4];
       if (!isSecretName(m[2]) || !(isWordPressSalt(m[2], value2) || holdsSecret(m[2], value2.replace(/ /g, "_")))) continue;
       push(out, m.index + m[0].length - value2.length - 1, value2);
+    }
+    for (const m of text.matchAll(NETRC)) {
+      const value2 = m[1];
+      if (holdsSecret("password", value2)) push(out, m.index + m[0].length - value2.length, value2);
     }
     for (const m of text.matchAll(XML)) {
       if (!isSecretName(m[1]) || !holdsSecret(m[1], m[2])) continue;
@@ -2181,8 +2449,16 @@ var secretAssignment = {
       // an ampersand inside an unquoted password
       `define( 'AUTH_KEY', '[${"#zh8>fB^".repeat(7)}.|j2.0<' );`,
       // a WordPress salt that starts like a placeholder
-      `define('NONCE_SALT', 'u@g#~4DJ${"%(z@^y=&".repeat(7)}');`
+      `define('NONCE_SALT', 'u@g#~4DJ${"%(z@^y=&".repeat(7)}');`,
       // and one that holds `%(`
+      "stripe.api.key=Zk3pQ9wLx7Rt2Vb8Nc4M",
+      // Java properties, the words joined by dots
+      "auth: { user: 'ops@acme.io', pass: 'Tr5x9abQ2' }",
+      // nodemailer
+      '{"user": "app", "pass": "Tr5x9!abQ"}',
+      "machine db.acme.io login deploy password Tr5x9abQ2",
+      // .netrc
+      "machine api.acme.io\n  login deploy\n  password Tr5x9abQ2"
     ],
     negatives: [
       '"max_tokens": 4096',
@@ -2265,14 +2541,17 @@ var secretAssignment = {
       // wp-config-sample.php
       `define( 'AUTH_KEY', '[${"x".repeat(62)}]' );`,
       // filler of the right length
-      `define( 'WP_CACHE_KEY_SALT', '[${"#zh8>fB^".repeat(7)}.|j2.0<' );`
+      `define( 'WP_CACHE_KEY_SALT', '[${"#zh8>fB^".repeat(7)}.|j2.0<' );`,
       // not one of the eight names
+      '{"user": "app", "pass": true}',
+      "machine api.acme.io login deploy password $NETRC_PASSWORD"
+      // a variable
     ]
   }
 };
 
 // packages/engine/src/detectors/base64-credentials.ts
-var NAMED2 = /(?:auth|basic|pass|cred|login|token|secret)[\w.-]{0,24}["']?[ \t]{0,3}[:=][ \t]{0,3}["']?([A-Za-z0-9+/]{12,1024}={0,2})(?![A-Za-z0-9+/=_-])/gi;
+var NAMED3 = /(?:auth|basic|pass|cred|login|token|secret)[\w.-]{0,24}["']?[ \t]{0,3}[:=][ \t]{0,3}["']?([A-Za-z0-9+/]{12,1024}={0,2})(?![A-Za-z0-9+/=_-])/gi;
 var USER = /^[A-Za-z0-9._@+-]{1,64}$/;
 var base64Credentials = {
   id: "base64_credentials",
@@ -2283,7 +2562,7 @@ var base64Credentials = {
   scan(text) {
     const out = [];
     let taken;
-    for (const m of text.matchAll(NAMED2)) {
+    for (const m of text.matchAll(NAMED3)) {
       const run = m[1];
       if (run.length % 4 !== 0) continue;
       const decoded3 = fromBase64(run);
@@ -2497,42 +2776,6 @@ var passwordInText = {
   }
 };
 
-// packages/engine/src/detectors/_armor.ts
-var BODY_LINE = /\r?\n(?:([A-Za-z0-9+/=]{4,})|[A-Za-z][A-Za-z-]{0,39}: [^\r\n]{0,200}|)[ \t]*(?=\r?\n|$)/y;
-function bodyEnd(text, from) {
-  let end = from;
-  let substantive = false;
-  BODY_LINE.lastIndex = from;
-  for (let m = BODY_LINE.exec(text); m !== null; m = BODY_LINE.exec(text)) {
-    if (m[1] !== void 0 && m[1].length >= 16) substantive = true;
-    end = BODY_LINE.lastIndex;
-  }
-  return substantive ? end : -1;
-}
-function armoredBlocks(text, begin, end) {
-  const out = [];
-  let endless = false;
-  begin.lastIndex = 0;
-  for (let b = begin.exec(text); b !== null; b = begin.exec(text)) {
-    const headerEnd = b.index + b[0].length;
-    let stop = -1;
-    if (!endless) {
-      end.lastIndex = headerEnd;
-      const e = end.exec(text);
-      if (e !== null) stop = e.index + e[0].length;
-      else endless = true;
-    }
-    const complete = stop !== -1;
-    if (!complete) {
-      stop = bodyEnd(text, headerEnd);
-      if (stop === -1) continue;
-    }
-    out.push({ start: b.index, end: stop, match: text.slice(b.index, stop), complete });
-    begin.lastIndex = stop;
-  }
-  return out;
-}
-
 // packages/engine/src/detectors/key-blocks.ts
 var PGP_BEGIN = /-----BEGIN PGP PRIVATE KEY BLOCK-----/g;
 var PGP_END = /-----END PGP PRIVATE KEY BLOCK-----/g;
@@ -2587,7 +2830,14 @@ var privateKeyPartial = {
 ${body(2, "M")}`,
       `-----BEGIN OPENSSH PRIVATE KEY-----
 ${body(3, "b")}
-b3BlbnNzaC1rZXk`
+b3BlbnNzaC1rZXk`,
+      // cut off, and a whole key pasted after it: the whole one's END does not end the cut one
+      `-----BEGIN RSA PRIVATE KEY-----
+${body(2, "M")}
+$ cat b.pem
+-----BEGIN EC PRIVATE KEY-----
+${body(1, "N")}
+-----END EC PRIVATE KEY-----`
     ],
     negatives: [
       `-----BEGIN RSA PRIVATE KEY-----
@@ -2678,7 +2928,7 @@ var RE_39 = new RegExp("\\brdme_[a-z0-9_]{70}(?!\\w)", "g");
 var RE_40 = new RegExp("\\bs-s4t2(?:ud|af)-[a-f0-9_]{64}(?!\\w)", "g");
 var RE_41 = new RegExp("\\bEAA[MC][A-Za-z0-9_]{100,}(?!\\w)", "g");
 var RE_42 = new RegExp("\\bsntryu_[a-f0-9_]{64}(?!\\w)", "g");
-var RE_43 = new RegExp("\\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}(?!\\w)", "g");
+var RE_43 = new RegExp("\\b[5KL](?<![+/].)[1-9A-HJ-NP-Za-km-z]{50,51}(?![\\w+/])", "g");
 var RE_44 = new RegExp("\\b9\\d{2}-[5-9]\\d-\\d{4}(?!\\w)", "g");
 var RE_45 = new RegExp("\\b0x[a-fA-F0-9]{40}(?!\\w)", "g");
 var RE_46 = new RegExp("\\bbc1[a-z0-9]{25,39}(?!\\w)", "g");
@@ -3059,7 +3309,7 @@ var generated = [
     severity: "critical",
     defaultEnabled: true,
     scan: (text) => matchAll(RE_43, text),
-    fixtures: { positives: ["5" + "a".repeat(50), "K" + "b".repeat(51)], negatives: ["5" + "a".repeat(49), "0" + "a".repeat(50), "a bitcoin wallet"] }
+    fixtures: { positives: ["5" + "a".repeat(50), "K" + "b".repeat(51)], negatives: ["5" + "a".repeat(49), "0" + "a".repeat(50), "a bitcoin wallet", "MIIBIjAN+K" + "b".repeat(51) + "/AgMBAAE", "K" + "b".repeat(51) + "+AgMB/x"] }
   },
   {
     id: "us_itin",
@@ -3469,7 +3719,7 @@ function normalized(text) {
   if (hard.length === 0 && local.length === 0) return null;
   return new Sparse(out, at, shift, [...hard, ...local].sort((a, b) => a - b), local);
 }
-var PREFIX = /sk-|gh[pousr]_|github_pat_|gl[a-z]{2,6}-|xox[abeprs]-|xapp-|AKIA|ASIA|AIza|hf_|npm_|SG\.|[rs]k_(?:live|test)_|whsec_|shp(?:at|ss|ca|pa)_|dop_v1_|pypi-|eyJ/g;
+var PREFIX = /sk-|gh[pousr]_|github_pat_|gl[a-z]{2,6}-|xox[abeprs]-|xapp-|AKIA|ASIA|AIza|hf_|npm_|SG\.|[prs]k_(?:live|test)_|whsec_|shp(?:at|ss|ca|pa)_|dop_v1_|pypi-|eyJ/g;
 var PREFIX_AT = new RegExp(PREFIX.source, "y");
 function isTokenChar(c) {
   return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c === 45 || c === 95 || c === 46 || c === 43 || c === 47 || c === 61;
@@ -3485,8 +3735,12 @@ function continuation(text, i) {
   while (j < text.length && isTokenChar(text.charCodeAt(j))) j++;
   if (j - i < 4) return false;
   if (j < text.length && !/[\s"'`,;)\]}\\]/.test(text[j])) return false;
+  let k = j;
+  while (text[k] === " " || text[k] === "	") k++;
+  if (j - i < 8 && k > j && k < text.length && newlineAt(text, k) === 0) return false;
   const piece = text.slice(i, j);
-  return /\d/.test(piece) || /[a-z]/.test(piece) && /[A-Z]/.test(piece);
+  if (/=[^=]/.test(piece)) return false;
+  return /\d/.test(piece) || /[a-z]/.test(piece) && /.[A-Z]/.test(piece);
 }
 var WRAP_WIDTH = 60;
 function splitAt(text, tokenStart, i) {
@@ -3550,14 +3804,48 @@ function base64Run(text, start, end) {
 function urlRun(text, from, to) {
   return { text, span: (s, e) => [from[s], to[e - 1]], changes: [], local: [], encoding: "URL" };
 }
+function decodeText(run) {
+  if (run.length > BASE64_MAX || !/[a-z]/.test(run) || !/[A-Z]/.test(run)) return null;
+  const decoded3 = fromBase64(run);
+  return decoded3 === null || decoded3.length < 8 || !PRINTABLE.test(decoded3) ? null : decoded3;
+}
+var WRAP_MIN = 60;
+var NEXT_LINE = /\r?\n[ \t]*([A-Za-z0-9+/_-]+={0,2})(?=\r?\n|$)/y;
+function wrappedEnds(text, start, end) {
+  const width = end - start;
+  if (width < WRAP_MIN || width % 4 !== 0) return [];
+  let e = end;
+  while (text.charCodeAt(e - 1) !== 61) {
+    NEXT_LINE.lastIndex = e;
+    const line = NEXT_LINE.exec(text)?.[1];
+    if (line === void 0 || line.length > width || line.length % 4 !== 0) break;
+    if (line.length < width) return e > end ? [NEXT_LINE.lastIndex, e] : [NEXT_LINE.lastIndex];
+    e = NEXT_LINE.lastIndex;
+  }
+  return e > end ? [e] : [];
+}
 function decodedRuns(text) {
   const out = [];
   let budget = DECODE_BUDGET;
-  for (const [start, end] of base64Runs(text, 16)) {
-    const run = text.slice(start, end);
-    if (run.length > BASE64_MAX || !/[a-z]/.test(run) || !/[A-Z]/.test(run)) continue;
-    const decoded3 = fromBase64(run);
-    if (decoded3 === null || decoded3.length < 8 || !PRINTABLE.test(decoded3)) continue;
+  const runs = base64Runs(text, 16);
+  let looked = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const start = runs[i][0];
+    let end = runs[i][1];
+    let decoded3 = null;
+    if (start >= looked) {
+      const ends = wrappedEnds(text, start, end);
+      looked = ends[0] ?? end;
+      for (const e of ends) {
+        decoded3 = decodeText(text.slice(start, e).replace(/\s/g, ""));
+        if (decoded3 === null) continue;
+        end = e;
+        while (i + 1 < runs.length && runs[i + 1][0] < end) i++;
+        break;
+      }
+    }
+    decoded3 ??= decodeText(text.slice(start, end));
+    if (decoded3 === null) continue;
     if (decoded3.length > budget) break;
     budget -= decoded3.length;
     out.push(base64Run(decoded3, start, end));
@@ -3666,7 +3954,7 @@ function around(view) {
   }
   return out;
 }
-var NEAR = 256;
+var NEAR2 = 256;
 function touches(changes, start, end) {
   let lo = 0;
   let hi = changes.length;
@@ -3706,7 +3994,7 @@ function readings(scanned, active, isAllowed, finding) {
           const start = from + m.start;
           const end = from + m.end;
           if (start === from && from > 0 || end === to && to < view.text.length) continue;
-          if (!touches(view.changes, start - NEAR, end + NEAR)) continue;
+          if (!touches(view.changes, start - NEAR2, end + NEAR2)) continue;
           report(d, m.match, ...view.span(start, end));
         }
       }

@@ -1,5 +1,6 @@
-import { detectDetailed, redact, customFindings, type Config, type Finding } from '@sbr0nch/contextia-engine'
-import { preferSpecific } from './dedupe.js'
+import { redact, type Config, type Finding } from '@sbr0nch/contextia-engine'
+import { findSecrets } from './scan.js'
+import { FileGuard } from './file-guard.js'
 import { composerAt, composersFor, findComposer, type Composer } from './composer.js'
 import { Hud } from './ui.js'
 import { api } from './api.js'
@@ -30,6 +31,7 @@ let policy: Policy = {}
 let hud: Hud
 let composer: Composer | null = null
 let findings: Finding[] = []
+let files: FileGuard | null = null
 const sessionAllow = new Set<string>() // allow-once values, this tab only
 const logged = new Set<string>() // de-dupes the "flagged" log/stat per secret
 
@@ -71,6 +73,27 @@ async function init(): Promise<void> {
     document.addEventListener('click', onSendClick, true)
     document.addEventListener('submit', onSubmit, true)
     window.addEventListener('scroll', () => hud.setState(findings, composer, settings.mode, scanTruncated), true)
+    files = new FileGuard({
+      mode: () => settings.mode,
+      canAllow: () => policy.userAllowlist !== false,
+      scan: (text) => findSecrets(text, effectiveConfig(), settings.redactlist, sessionAllow).findings,
+      ask: (d) => hud.askFiles(d),
+      notice: (text, tone) => hud.notice(text, tone),
+      progress: (text) => hud.progress(text),
+      ownUi: fromHud,
+      found: logNew,
+      redacted: (fs) => {
+        void bumpStats({ redacted: fs.length })
+        void appendLog(fs.map((f) => entry(f, 'redacted')))
+        for (const f of fs) report(f, 'redact')
+      },
+      blocked: (fs) => {
+        void appendLog(fs.map((f) => entry(f, 'blocked')))
+        for (const f of fs) report(f, 'block')
+      },
+      sentAnyway: markLeaked,
+    })
+    files.install()
     scan()
   }
   // The person's settings or the administrator's policy changed. Applied at once, so a mode
@@ -83,6 +106,7 @@ async function init(): Promise<void> {
     if (s) own = { ...DEFAULT_SETTINGS, ...(s.newValue as Partial<Settings> | undefined) }
     if (p) policy = readPolicy(p.newValue)
     settings = applyPolicy(own, policy)
+    files?.forget() // a file cleared under the old settings is checked again under the new ones
     scan()
   })
 }
@@ -124,19 +148,11 @@ function scan(from?: EventTarget | null): void {
 // unknown, not clean.
 let scanTruncated = false
 
-// Detected secrets plus the user's own "always redact" values. A custom match is
-// dropped if a detector already covers the same span, and if it's been allowed.
+// Detected secrets plus the user's own "always redact" values (see scan.ts).
 function scanText(text: string): Finding[] {
-  const scan = detectDetailed(text, effectiveConfig())
-  scanTruncated = scan.truncated
-  const detected = preferSpecific(scan.findings)
-  const custom = customFindings(text, settings.redactlist)
-  if (custom.length === 0) return detected
-  const covered = new Set(detected.map((f) => `${f.start}:${f.end}`))
-  const extra = custom.filter(
-    (f) => !covered.has(`${f.start}:${f.end}`) && !sessionAllow.has(f.match),
-  )
-  return [...detected, ...extra].sort((a, b) => a.start - b.start || b.end - a.end)
+  const scanned = findSecrets(text, effectiveConfig(), settings.redactlist, sessionAllow)
+  scanTruncated = scanned.truncated
+  return scanned.findings
 }
 
 // In Block mode, dim the site's send button so it's clear why nothing happens.
@@ -239,11 +255,12 @@ function onSubmit(e: Event): void {
   else if (settings.mode === 'warn') markLeaked()
 }
 
-// Warn mode: the user submitted despite an active warning. Count it as leaked
-// (once per unique secret) and mirror it to the local dashboard: counts only.
+// Warn mode: the user submitted despite an active warning, or attached a file with secrets
+// anyway. Count it as leaked (once per unique secret) and mirror it to the local dashboard:
+// counts only.
 const leaked = new Set<string>()
-function markLeaked(): void {
-  const fresh = findings.filter((f) => !leaked.has(f.type + '|' + f.match))
+function markLeaked(sent: Finding[] = findings): void {
+  const fresh = sent.filter((f) => !leaked.has(f.type + '|' + f.match))
   for (const f of fresh) leaked.add(f.type + '|' + f.match)
   if (fresh.length === 0) return
   void bumpStats({ leaked: fresh.length })

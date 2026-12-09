@@ -22,9 +22,10 @@ Developer Tools
 Contextia is a local, privacy-first guard that flags secrets in the chat composer
 before they ever leave your machine.
 
-Developers paste code, logs and configs into AI chats every day, and those often
-contain live API keys, tokens, private keys and connection strings. Contextia
-catches them at the moment of typing or pasting, entirely on your device.
+Developers paste code, logs and configs into AI chats every day, and attach
+.env files, logs and configs, and those often contain live API keys, tokens,
+private keys and connection strings. Contextia catches them at the moment of
+typing, pasting or attaching, entirely on your device.
 
 What it does:
 • Detects over 100 kinds of credential, covering cloud provider keys, source
@@ -36,6 +37,10 @@ What it does:
 • Explains why each match was flagged, so it is never a mystery.
 • Underlines the offending text and offers Redact, Allow once, Allow all, or
   Allow this pattern always.
+• Checks text files you attach, drop or paste into a chat before the site gets
+  them, and can attach a redacted copy instead: same name, format and encoding,
+  only the secret values replaced. Images, PDFs and other binary files pass
+  untouched.
 • Lets you add your own values and regular expressions to always redact.
 • Four modes: Warn, Auto-redact before sending, Block until resolved, or Off.
 • Keeps a local detections log and counters on your device. Never the secret
@@ -58,7 +63,19 @@ Privacy by construction:
 Contextia is a safety net, not a guarantee: rule-based detection can miss things,
 so treat it as a guardrail, not proof that a paste is clean.
 
-## What's new in 2.3.0 (AMO "Release notes"; Edge "What's new")
+## What's new in 2.4.0 (AMO "Release notes"; Edge "What's new")
+
+• Attached files are checked: a .env, a log or a config you pick, drop or paste
+  into a chat is read on your device before the site gets it. Attach a redacted
+  copy, attach it anyway, or leave it out.
+• A short welcome page on first install, with a box to try the detection on
+  your own text.
+• Mistral, Grok, Poe, Meta AI, Qwen and Kimi can be added in one click in the
+  settings.
+• A key at the end of a long line no longer takes the next line of a .env file
+  with it.
+
+Since 2.2:
 
 • Over 100 kinds of credential, up from 80, including secrets recognised by
   their name (a password in a config line or a sentence) and keys broken up by
@@ -72,7 +89,7 @@ so treat it as a guardrail, not proof that a paste is clean.
 
 ## Notes to reviewer (AMO)
 
-Source: contextia-source-2.3.0.zip, the same as https://github.com/sbr0nch/contextia.
+Source: contextia-source-2.4.0.zip, the same as https://github.com/sbr0nch/contextia.
 Build with Node 22 or later and npm 10 or later:
 
     npm ci
@@ -86,17 +103,28 @@ src/ and the detection engine from packages/engine; nothing is minified.
 test/no-network.test.ts fails the build if any network primitive appears in
 the extension source.
 
+## Notes for certification (Edge)
+
+No account or login is needed. Open https://chatgpt.com (or https://claude.ai),
+type `my key is AKIAIOSFODNN7EXAMPLE` in the message box: the key is underlined
+and the Contextia badge appears; clicking it shows Redact and Allow. To see the
+file check, save a text file named `test.env` with the line
+`AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE` and attach it to the chat: Contextia
+holds it and offers to attach a redacted copy. The extension makes no network
+requests. Source: https://github.com/sbr0nch/contextia
+
 ## Single purpose (required field)
-Detect secrets in the AI chat composer and let the user redact, allow, or block
-them before they are submitted. All processing is local to the device.
+Detect secrets in the AI chat composer, and in text files the user attaches to
+the chat, and let the user redact, allow, or block them before they are
+submitted. All processing is local to the device.
 
 ## Permission justifications (required)
 - storage: persist the user's settings, allow/redact lists, and a local detections
   log on the device. Nothing is synced or transmitted.
 - host access (chatgpt.com, claude.ai, gemini.google.com, aistudio.google.com,
   copilot.microsoft.com, www.perplexity.ai, chat.deepseek.com): read the composer
-  text on these AI chat sites to scan it locally. No other hosts are requested.
-  No remote code.
+  text, and the text files the user attaches, on these AI chat sites to scan
+  them locally. No other hosts are requested. No remote code.
 - optional host access (http://127.0.0.1/*, http://localhost/*): requested only if
   the user turns on the optional local stats endpoint, so the extension can post
   aggregate counts (never the secret) to a dashboard on the user's own machine.
@@ -117,19 +145,22 @@ them before they are submitted. All processing is local to the device.
   and only if the user enables it. No analytics, no tracking, no third parties.
 
 ## Privacy policy URL
-https://github.com/sbr0nch/contextia/blob/main/PRIVACY.md
+https://contextia.dev/privacy
 
-Do not use https://contextia.dev/privacy until that page actually exists. It
-returns 404 today, and a store will reject an unreachable privacy policy.
+The same text as PRIVACY.md in the repository. If the site is down for any
+reason, https://github.com/sbr0nch/contextia/blob/main/PRIVACY.md works too.
 
 ## Assets to upload
 - Icon: 128×128 (packages/extension/public/icons/icon-128.png)
-- Screenshots 1280×800 (capture from the loaded extension):
-  1. A detection in the ChatGPT/Claude composer (underline + indicator)
-  2. The popover with Redact / Allow once / Allow all
-  3. The popup with stats and recent log
-  4. The Settings page (modes, detector toggles, allow/redact lists)
-- Optional Chrome promo: small tile 440×280, marquee 1400×560.
+- Screenshots 1280×800, in `docs/store-assets/` (`npm run screenshots --workspace
+  @sbr0nch/contextia-extension` makes them from the build):
+  1. `1-detected.jpg`: a detection in the composer (underline + indicator)
+  2. `2-review.jpg`: the panel with Redact / Allow once / Allow pattern
+  3. `3-redacted.jpg`: the message after Redact all
+  4. `4-popup.jpg`: the popup with counts and the recent list
+  5. `5-settings.jpg`: the settings page
+  6. `6-files.jpg`: a `.env` attached to the chat, held, with the choice of a redacted copy
+- Chrome promo: `promo-small-440x280.jpg`, `promo-marquee-1400x560.jpg`.
 
 ## Build to upload
 - Chrome / Edge: `npm run package` → `packages/extension/contextia.zip`

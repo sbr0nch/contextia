@@ -24,14 +24,31 @@ function localChromium() {
 }
 
 /**
+ * A first install opens the welcome page (background.ts), once the browser has read its policy:
+ * that read takes Chromium about five seconds. Wait for the tab here, so it cannot open over a
+ * page a test is driving and send that page to the background, where its timers slow down.
+ * Resolves to the page, or null when none opened within the time.
+ */
+async function welcomeTab(ctx, ms = 15000) {
+  const until = Date.now() + ms
+  while (Date.now() < until) {
+    const p = ctx.pages().find((pg) => pg.url().endsWith('/welcome.html'))
+    if (p) return p
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return null
+}
+
+/**
  * @param {string} dist  the built extension folder
- * @param {{ viewport?: {width:number,height:number} }} [opts]
- * @returns {Promise<{ ctx: import('playwright').BrowserContext, sw: import('playwright').Worker, close: () => Promise<void> }>}
+ * @param {{ viewport?: {width:number,height:number}, keepWelcome?: boolean }} [opts]
+ * @returns {Promise<{ ctx: import('playwright').BrowserContext, sw: import('playwright').Worker, close: () => Promise<void>, welcome: { opened: boolean, ms: number, page: import('playwright').Page | null } }>}
  */
 export async function launchWithExtension(dist, opts = {}) {
   if (!existsSync(dist)) throw new Error(`build the extension first: ${dist} does not exist`)
   const profile = await mkdtemp(join(tmpdir(), 'contextia-browser-'))
   const exe = localChromium()
+  const started = Date.now()
   const ctx = await chromium.launchPersistentContext(profile, {
     headless: true,
     ...(exe ? { executablePath: exe } : { channel: 'chromium' }),
@@ -50,5 +67,11 @@ export async function launchWithExtension(dist, opts = {}) {
         'This is what chromium headless shell does; use the full browser (channel: chromium).',
     )
   }
-  return { ctx, sw, close }
+  const page = await welcomeTab(ctx)
+  const welcome = { opened: page !== null, ms: Date.now() - started, page }
+  if (page && !opts.keepWelcome) {
+    await page.close()
+    welcome.page = null
+  }
+  return { ctx, sw, close, welcome }
 }

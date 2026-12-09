@@ -14,12 +14,10 @@ import { createServer as netServer } from 'node:net'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { waitForPort } from './wait-port.mjs'
+import { cliCommand, cliLabel } from './cli-command.mjs'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const CLI = join(here, 'dist/cli.js')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const posix = process.platform !== 'win32'
 
@@ -30,7 +28,7 @@ const skipped = (name, why) => results.push([null, name, why])
 /** Run the CLI to the end (or until `ms`), collecting output. */
 function cli(args, { ms = 15000, env = {}, onStart } = {}) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(...cliCommand(args), { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
     let err = ''
     p.stdout.on('data', (d) => (out += d))
@@ -135,7 +133,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   const deadPort = closed.address().port
   await new Promise((r) => closed.close(r))
   const port = 20000 + Math.floor(Math.random() * 20000)
-  const p = spawn(process.execPath, [CLI, 'proxy', '--port', String(port), '--upstream', `http://127.0.0.1:${deadPort}`], { stdio: 'ignore' })
+  const p = spawn(...cliCommand(['proxy', '--port', String(port), '--upstream', `http://127.0.0.1:${deadPort}`]), { stdio: 'ignore' })
   await waitForPort(port, p)
   const res = await fetch(`http://127.0.0.1:${port}/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"messages":[]}' }).catch((e) => ({ status: 0, text: async () => String(e) }))
   const text = await res.text()
@@ -145,7 +143,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 }
 
 const line = '-'.repeat(70)
-console.log(`\n${line}\nProxy and run: operator and agent faults\n${line}`)
+console.log(`\n${line}\nProxy and run: operator and agent faults: ${cliLabel}\n${line}`)
 for (const [ok, name, detail] of results) {
   console.log(`  ${ok === null ? 'skip' : ok ? 'ok  ' : 'FAIL'}  ${name}${detail ? `\n          ${detail}` : ''}`)
 }

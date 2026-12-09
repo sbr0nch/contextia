@@ -46,7 +46,7 @@ const RE_39 = new RegExp("\\brdme_[a-z0-9_]{70}(?!\\w)", "g")
 const RE_40 = new RegExp("\\bs-s4t2(?:ud|af)-[a-f0-9_]{64}(?!\\w)", "g")
 const RE_41 = new RegExp("\\bEAA[MC][A-Za-z0-9_]{100,}(?!\\w)", "g")
 const RE_42 = new RegExp("\\bsntryu_[a-f0-9_]{64}(?!\\w)", "g")
-const RE_43 = new RegExp("\\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}(?!\\w)", "g")
+const RE_43 = new RegExp("\\b[5KL](?<![+/].)[1-9A-HJ-NP-Za-km-z]{50,51}(?![\\w+/])", "g")
 const RE_44 = new RegExp("\\b9\\d{2}-[5-9]\\d-\\d{4}(?!\\w)", "g")
 const RE_45 = new RegExp("\\b0x[a-fA-F0-9]{40}(?!\\w)", "g")
 const RE_46 = new RegExp("\\bbc1[a-z0-9]{25,39}(?!\\w)", "g")
@@ -428,7 +428,7 @@ export const generated: Detector[] = [
     severity: "critical",
     defaultEnabled: true,
     scan: (text) => matchAll(RE_43, text),
-    fixtures: { positives: ["5" + "a".repeat(50), "K" + "b".repeat(51)], negatives: ["5" + "a".repeat(49), "0" + "a".repeat(50), "a bitcoin wallet"] },
+    fixtures: { positives: ["5" + "a".repeat(50), "K" + "b".repeat(51)], negatives: ["5" + "a".repeat(49), "0" + "a".repeat(50), "a bitcoin wallet", "MIIBIjAN+K" + "b".repeat(51) + "/AgMBAAE", "K" + "b".repeat(51) + "+AgMB/x"] },
   },
   {
     id: "us_itin",

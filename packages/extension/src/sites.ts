@@ -8,6 +8,21 @@ import { api } from './api.js'
 /** Microsoft 365 Copilot Chat for work and school accounts (copilot.cloud.microsoft forwards to it). */
 export const M365_COPILOT: readonly string[] = ['m365.cloud.microsoft', 'copilot.cloud.microsoft']
 
+/**
+ * Other well-known AI chats, offered in Options with one click each. Not in the manifest: a new
+ * host permission there disables the extension on update until the person accepts it. Each host
+ * is the one the chat itself runs on (kimi.com and meta.ai forward to their www host), and the
+ * whole host is the chat, so a host-level match covers it and nothing else.
+ */
+export const SUGGESTED_SITES: readonly { name: string; hosts: readonly string[] }[] = [
+  { name: 'Mistral Le Chat', hosts: ['chat.mistral.ai'] },
+  { name: 'Grok', hosts: ['grok.com'] },
+  { name: 'Poe', hosts: ['poe.com'] },
+  { name: 'Meta AI', hosts: ['www.meta.ai'] },
+  { name: 'Qwen Chat', hosts: ['chat.qwen.ai'] },
+  { name: 'Kimi', hosts: ['www.kimi.com'] },
+]
+
 const SCRIPT_ID = 'cx-extra-sites'
 
 export const originFor = (host: string): string => `https://${host}/*`

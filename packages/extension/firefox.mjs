@@ -16,6 +16,8 @@
 //
 // Popup and settings pages are opened as ordinary tabs (Marionette cannot click the toolbar
 // button), so what is seen is their content at tab width, not the toolbar popup frame.
+// Files are attached the way WebDriver attaches them: the path is typed into the page's file
+// input, and the browser fires its own input and change events.
 // Pictures go to firefox-out/ (not committed).
 
 import { spawn, execFileSync } from 'node:child_process'
@@ -64,7 +66,10 @@ const freePort = () =>
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>chat</title><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;font:15px system-ui;background:#fff;color:#111"><main style="max-width:640px;margin:40px auto;padding:0 16px"><h1>New chat</h1>
 <form id="f"><textarea aria-label="Message" style="width:100%;height:90px"></textarea><p><button type="button" id="send" aria-label="Send message">Send</button></p></form>
-<script>window.__sent = 0; document.getElementById('send').addEventListener('click', () => { window.__sent++ })</script>
+<input type="file" id="pick" multiple aria-label="Attach files">
+<script>window.__sent = 0; document.getElementById('send').addEventListener('click', () => { window.__sent++ })
+window.__files = []
+document.getElementById('pick').addEventListener('change', async (e) => { for (const f of [...e.target.files]) window.__files.push({ name: f.name, text: await f.text() }) })</script>
 </main></body></html>`
 
 // a certificate for claude.ai, good for one day, made fresh each run
@@ -80,6 +85,12 @@ await new Promise((r) => server.listen(sitePort, '127.0.0.1', r))
 mkdirSync(OUT, { recursive: true })
 const dist = join(here, 'dist-firefox')
 execFileSync(process.execPath, ['build.mjs', '--firefox'], { cwd: here, stdio: 'ignore' })
+
+// the files the file check attaches
+const filesDir = mkdtempSync(join(tmpdir(), 'contextia-ff-files-'))
+const NOTES = 'Meeting moved to ten.\n'
+writeFileSync(join(filesDir, 'notes.txt'), NOTES)
+writeFileSync(join(filesDir, '.env'), `AWS_ACCESS_KEY_ID=${AWS}\nGITHUB_TOKEN=${GH}\nREGION=eu-west-1\n`)
 
 const profile = mkdtempSync(join(tmpdir(), 'contextia-ff-'))
 const mPort = await freePort()
@@ -153,16 +164,45 @@ async function typeInto(selector, value) {
   await m.send('WebDriver:ElementSendKeys', { id, text: value })
 }
 
+async function pickFiles(selector, paths) {
+  const el = await m.send('WebDriver:FindElement', { using: 'css selector', value: selector })
+  await m.send('WebDriver:ElementSendKeys', { id: Object.values(el.value)[0], text: paths.join('\n') })
+}
+
+const currentUrl = () => m.send('WebDriver:GetCurrentURL').then((r) => (typeof r === 'string' ? r : r.value))
+
 try {
   if (!m) throw new Error('Firefox did not start its remote control in 30 s')
   const session = await m.send('WebDriver:NewSession', { acceptInsecureCerts: true })
   console.log(`Firefox ${session.capabilities.browserVersion} (${bin})`)
 
+  const home = (await m.send('WebDriver:GetWindowHandles'))[0]
   const installed = await m.send('Addon:Install', { path: dist, temporary: true })
   check(installed.value === GECKO_ID, 'the add-on installs as a temporary add-on', installed.value)
 
+  // the welcome page a first install opens, and its try-it box
+  let welcome = null
+  for (let i = 0; i < 24 && !welcome; i++) {
+    for (const h of await m.send('WebDriver:GetWindowHandles')) {
+      if (h === home) continue
+      await m.send('WebDriver:SwitchToWindow', { handle: h })
+      if ((await currentUrl()).endsWith('/welcome.html')) welcome = h
+    }
+    if (!welcome) await sleep(500)
+  }
+  check(welcome !== null, 'a first install opens the welcome page')
+  if (welcome) {
+    await sleep(600)
+    await typeInto('#cx-try', `deploy with ${AWS} today`)
+    await sleep(700)
+    const tried = await run("return document.getElementById('cx-try-out').innerText").then((t) => String(t ?? '').replace(/\s+/g, ' ').trim())
+    check(/^1 secret found/i.test(tried) && tried.includes('redacted:aws_access_key_id'), 'the welcome page finds a typed key and shows the redacted text', tried.slice(0, 100))
+    await shot('welcome-try-it')
+    await m.send('WebDriver:CloseWindow')
+  }
+  await m.send('WebDriver:SwitchToWindow', { handle: home })
+
   // popup, as a tab
-  const home = (await m.send('WebDriver:GetWindowHandles'))[0]
   await openExtensionPage('popup.html')
   await m.send('WebDriver:SetWindowRect', { width: 1000, height: 800 }).catch(() => {})
   const popup = await text()
@@ -226,6 +266,27 @@ try {
   await sleep(400)
   check((await run('return window.__sent')) === 1, 'and the redacted text can be sent')
   await shot('chat-after-redact')
+
+  // files attached with the page's file input (the mode is still Block)
+  await pickFiles('#pick', [join(filesDir, 'notes.txt')])
+  await sleep(1200)
+  const clean = await run('return window.__files')
+  check(clean.length === 1 && clean[0].name === 'notes.txt' && clean[0].text === NOTES, 'a clean text file is attached as it is', JSON.stringify(clean).slice(0, 120))
+  await run('window.__files = []')
+  await pickFiles('#pick', [join(filesDir, '.env')])
+  await sleep(1500)
+  const dialog = String((await hud("return r.querySelector('.cx-modal')?.innerText ?? ''")) ?? '').replace(/\s+/g, ' ')
+  check(/\.env contains 2 secrets/.test(dialog) && !dialog.includes(AWS) && !dialog.includes(GH), 'a file with secrets is held, and the dialog names it without a value', dialog.slice(0, 100))
+  check((await run('return window.__files.length')) === 0, 'the page has not received that file while the dialog is open')
+  await shot('chat-file-dialog')
+  await hud("r.querySelector('.cx-modal button[data-choice=\"redact\"]').click()")
+  await sleep(1500)
+  const copy = await run('return window.__files')
+  check(
+    copy.length === 1 && copy[0].name === '.env' && !copy[0].text.includes(AWS) && !copy[0].text.includes(GH) && copy[0].text.includes('redacted:aws_access_key_id') && copy[0].text.includes('REGION=eu-west-1'),
+    '"Attach a redacted copy" attaches the same file with each secret replaced',
+    JSON.stringify(copy).slice(0, 140),
+  )
 } catch (e) {
   check(false, 'the run completed', String(e.message ?? e).slice(0, 200))
 } finally {
@@ -239,6 +300,7 @@ try {
   server.close()
   rmSync(profile, { recursive: true, force: true })
   rmSync(certDir, { recursive: true, force: true })
+  rmSync(filesDir, { recursive: true, force: true })
 }
 
 const line = '-'.repeat(70)

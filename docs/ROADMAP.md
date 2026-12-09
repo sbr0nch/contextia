@@ -4,24 +4,21 @@ What is planned next, roughly in order. Nothing here has a date.
 
 ## Getting it to people
 
-- Publish 2.3.0 on npm and in the Chrome, Firefox and Edge stores.
+- Publish 2.4.0 on npm and in the Chrome, Firefox and Edge stores.
 
 ## Extension
 
-- Check text files that are attached or dropped into a chat. Today only what is typed or pasted
-  is checked.
+- Read the text inside PDFs and office documents attached to a chat. Today text files are
+  checked and other files pass untouched.
 - Safari.
 
 ## Agents and editors
 
-- Restore `--reversible` values while a response streams, instead of holding it until it ends.
-- Chats built into editors (Cursor, Copilot Chat in VS Code and JetBrains), which do not go
-  through a proxy the user can set.
+- See the output of a command an agent runs. A hook sees the command before it runs, not what
+  it prints, so `cat .env` through a shell is stopped only by the proxy.
 
 ## Detection
 
-- An optional check of whether a key found is still live, off by default because it means a
-  network request to the provider.
 - Keep measuring false alarms on third-party code before each new detector ships, and publish
   the numbers with the release.
 

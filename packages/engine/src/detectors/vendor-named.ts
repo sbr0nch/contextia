@@ -4,18 +4,34 @@ import { isSecretValue } from './_secret.js'
 // Vendor tokens whose shape alone is shared with other strings: 40 letters and digits are also a
 // hash, 64 hex digits are also a transaction id. Each is reported only when the vendor (or what
 // the value is) is named just before it, on the same line or the one above: `COHERE_API_KEY=...`,
-// `co.ClientV2("...")`, `ElevenLabs key: sk_...`, `private key: 0x...`.
+// `co.ClientV2("...")`, `ElevenLabs key: sk_...`, `private key: 0x...`; or just after it, on the
+// same line or the one below (`... is the cohere key`). A line above or below that gives a value
+// of its own (`WALLET_PRIVATE_KEY=...` under `CHECKSUM_SHA256=...`) names that value, not this one.
 // Some of them also have a form that needs no name (`SSWS 00...` is always Okta); that form is
 // reported anywhere.
 
-/** How far before a token its vendor may be named, in characters, and how far after it. */
+/** How far before a token its vendor may be named, in characters, and how far after it; never past the next line. */
 export const NAMED_BEFORE = 120
 export const NAMED_AFTER = 60
 
+// A line that gives a name a value of its own: `NAME=...`, `- NAME=...`, `name: ...`, `"name": ...`.
+// A YAML block indicator (`private_key: |`) gives it the lines below, so it is not one.
+const ASSIGNS = /^[ \t]*(?:export[ \t]+|-[ \t]+)?["']?[A-Za-z_][\w.-]{0,63}["']?[ \t]*[:=][ \t]*(?![|>][-+]?[ \t]*\r?$)\S/
+
 /** True when `names` matches just before [start, end) or shortly after it. */
 export function namedNear(text: string, start: number, end: number, names: RegExp): boolean {
+  const before = text.slice(Math.max(0, start - NAMED_BEFORE), start).split('\n')
+  const after = text.slice(end, end + NAMED_AFTER).split('\n')
+  // The token's own line, and the line on each side of it unless that line assigns a value of its
+  // own. A name two lines away is about another line: in a file pasted after a digest, the
+  // `DEPLOYER_PRIVATE_KEY=` two lines below it is not the digest's name.
+  const near = [before[before.length - 1]!, after[0]!]
+  const above = before.length > 1 ? before[before.length - 2]! : ''
+  const below = after.length > 1 ? after[1]! : ''
+  if (!ASSIGNS.test(above)) near.unshift(above)
+  if (!ASSIGNS.test(below)) near.push(below)
   // the line break keeps a name from being read across the token
-  return names.test(text.slice(Math.max(0, start - NAMED_BEFORE), start) + '\n' + text.slice(end, end + NAMED_AFTER))
+  return names.test(near.join('\n'))
 }
 
 interface Spec {
@@ -173,8 +189,22 @@ export const ethereumPrivateKey = vendor({
   names: /priv(?:ate)?[ _-]?key|wallet[ _-]?(?:key|secret)|signer[ _-]?key|deployer[ _-]?key|mnemonic|metamask/i,
   check: (value) => !/^(?:0x)?(.)\1+$/.test(value),
   fixtures: {
-    positives: [`PRIVATE_KEY=0x${rep('4c0883a69102937d', 4)}`, `my metamask private key is ${rep('a1b2c3d4e5f60718', 4)}`],
-    negatives: [`tx 0x${rep('4c0883a69102937d', 4)}`, `sha256: ${rep('a1b2c3d4e5f60718', 4)}`, `PRIVATE_KEY=0x${'0'.repeat(64)}`],
+    positives: [
+      `PRIVATE_KEY=0x${rep('4c0883a69102937d', 4)}`,
+      `my metamask private key is ${rep('a1b2c3d4e5f60718', 4)}`,
+      `deployer private key:\n${rep('4c0883a69102937d', 4)}`, // the line above
+      `${rep('a1b2c3d4e5f60718', 4)}\n(the wallet key for staging)`, // the line below
+      `signer:\n  private_key: |\n    ${rep('4c0883a69102937d', 4)}`, // a YAML block under its name
+    ],
+    negatives: [
+      `tx 0x${rep('4c0883a69102937d', 4)}`,
+      `sha256: ${rep('a1b2c3d4e5f60718', 4)}`,
+      `PRIVATE_KEY=0x${'0'.repeat(64)}`,
+      `image sha256:${rep('a1b2c3d4e5f60718', 4)}\n# settings\nDEPLOYER_PRIVATE_KEY=0x...`, // a name two lines below
+      `PRIVATE_KEY=0x...\n# build\nsha256:${rep('a1b2c3d4e5f60718', 4)}`, // and two lines above
+      `CHECKSUM_SHA256=${rep('a1b2c3d4e5f60718', 4)}\nWALLET_PRIVATE_KEY=0x...`, // a name that has a value of its own
+      `WALLET_PRIVATE_KEY: 0x...\n  checksum: ${rep('a1b2c3d4e5f60718', 4)}`,
+    ],
   },
 })
 

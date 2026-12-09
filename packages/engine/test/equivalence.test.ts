@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { detectorsById } from '../src/detectors/index.js'
+import { connectionStrings } from '../src/detectors/db-connection-string.js'
+import type { RawMatch } from '../src/types.js'
 
 // email, db_connection_string and private_key stopped being a single regex so
 // they could stop being quadratic on hostile input. They must still find exactly
@@ -12,9 +14,15 @@ const REFERENCE: Record<string, RegExp> = {
   db_connection_string: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:[^\s:@/]+@[^\s/]+/gi,
   // the version that was bounded (DNS limits) but not yet atomic; same language on short text
   internal_hostname: /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,127}(?:internal|local|corp|lan|intranet)\b/gi,
+  // A BEGIN before the END starts the block: the first BEGIN was a key cut off before its END
+  // (private_key_partial's), which the regex this replaced ran on to the next key's END.
   private_key:
-    /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----/g,
+    /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----(?:(?!-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----)[\s\S])*?-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----/g,
 }
+
+// db_connection_string then drops the strings whose password stands in for one or is a weak one
+// at a local address (tested in new-detectors.test.ts); where the strings are is connectionStrings'.
+const SCANNERS: Record<string, (text: string) => RawMatch[]> = { db_connection_string: connectionStrings }
 
 const FRAGMENTS = [
   '-----BEGIN PRIVATE KEY-----', '-----BEGIN RSA PRIVATE KEY-----', '-----END PRIVATE KEY-----',
@@ -36,11 +44,11 @@ describe('single-pass detectors find what the regex they replaced found', () => 
   for (const id of Object.keys(REFERENCE)) {
     it(id, () => {
       const next = rng(20260704)
-      const det = detectorsById.get(id)!
+      const scan = SCANNERS[id] ?? detectorsById.get(id)!.scan
       for (let i = 0; i < 20_000; i++) {
         let text = ''
         for (let k = 1 + Math.floor(next() * 12); k > 0; k--) text += FRAGMENTS[Math.floor(next() * FRAGMENTS.length)]
-        const got = det.scan(text).map((m) => [m.start, m.end])
+        const got = scan(text).map((m) => [m.start, m.end])
         expect(got, JSON.stringify(text)).toEqual(spans(REFERENCE[id]!, text))
       }
     })

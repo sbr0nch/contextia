@@ -347,9 +347,9 @@
     "id": "bitcoin_wif_key",
     "label": "Bitcoin private key (WIF)",
     "severity": "critical",
-    "pattern": "\\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}(?!\\w)",
+    "pattern": "\\b[5KL](?<![+/].)[1-9A-HJ-NP-Za-km-z]{50,51}(?![\\w+/])",
     "positives": ["5{a:50}", "K{b:51}"],
-    "negatives": ["5{a:49}", "0{a:50}", "a bitcoin wallet"]
+    "negatives": ["5{a:49}", "0{a:50}", "a bitcoin wallet", "MIIBIjAN+K{b:51}/AgMBAAE", "K{b:51}+AgMB/x"]
   },
   {
     "id": "us_itin",

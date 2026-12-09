@@ -1,7 +1,8 @@
 # The Claude Code plugin's hook, run on the input Claude Code gives it: it blocks the prompt.
 Output docs/media/cli-plugin.gif
 Output docs/media/cli-plugin.mp4
-# VHS reads Set only before the first action: the height goes before the shared setup.
+# VHS reads Set only before the first action: the size goes before the shared setup.
+Set Width 1200
 Set Height 470
 Source docs/tapes/setup.tape
 

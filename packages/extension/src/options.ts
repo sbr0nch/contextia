@@ -15,7 +15,7 @@ import {
   type Policy,
   type Settings,
 } from './storage.js'
-import { M365_COPILOT, builtInOrigins, grantedExtraOrigins, hostOf, originFor } from './sites.js'
+import { M365_COPILOT, SUGGESTED_SITES, builtInOrigins, grantedExtraOrigins, hostOf, originFor } from './sites.js'
 import { markNode } from './brand.js'
 import { isLoopbackUrl, DEFAULT_STATS_URL } from './reporter.js'
 import { api } from './api.js'
@@ -320,6 +320,27 @@ async function renderSites(app: HTMLElement): Promise<void> {
     void render()
   }, 'Watch Microsoft 365 Copilot'))
   c.append(m365)
+
+  // Other well-known AI chats, one click each. The browser asks the person for access to that
+  // site; once granted it is listed under "Other AI sites" with a way to remove it.
+  const suggested = SUGGESTED_SITES.filter((s) => !s.hosts.every((h) => granted.includes(h)))
+  if (suggested.length > 0) {
+    const row = el('div', 'cx-line cx-line-stack')
+    row.append(el('div', 'cx-line-t', 'More AI chats'), el('div', 'cx-line-s', 'Add one with a click, then reload its tab.'))
+    const chips = el('div', 'cx-suggest')
+    for (const s of suggested) {
+      const b = el('button', 'cx-chip') as HTMLButtonElement
+      b.dataset['hosts'] = s.hosts.join(' ')
+      b.setAttribute('aria-label', `Add ${s.name}, ${s.hosts.join(', ')}`)
+      b.append(el('span', '', `+ ${s.name}`), el('span', 'cx-suggest-host', s.hosts.join(', ')))
+      b.addEventListener('click', async () => {
+        if (await grant(s.hosts)) void render()
+      })
+      chips.append(b)
+    }
+    row.append(chips)
+    c.append(row)
+  }
 
   // Sites the organization asks for that this browser has not granted yet
   const pending = (policy.extraSites ?? []).filter((h) => !granted.includes(h))

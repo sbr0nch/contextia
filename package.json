@@ -25,6 +25,9 @@
     "test:proxy": "npm run build:engine && npm run test:proxy --workspace @sbr0nch/contextia",
     "test:clean": "node scripts/test-clean-clone.mjs",
     "test:pack": "node scripts/test-packaging.mjs",
+    "build:binary": "npm run build:engine && npm run build:binary --workspace @sbr0nch/contextia",
+    "test:binary": "npm run build:engine && node scripts/test-binary.mjs",
+    "test:install-sh": "node scripts/test-install-sh.mjs",
     "bench:compare": "npm run build:engine && node bench/compare.mjs"
   },
   "engines": {

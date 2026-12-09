@@ -32,7 +32,7 @@ const TARGETS = {
     copy: ['src', 'test', 'tsconfig.json'],
     engine: true,
     test: { include: ['test/**/*.test.ts'], environment: 'node', testTimeout: 120000 },
-    modules: { 'src/proxy.ts': 80, 'src/core.ts': 80, 'src/json.ts': 80 },
+    modules: { 'src/proxy.ts': 80, 'src/restore.ts': 83, 'src/core.ts': 80, 'src/json.ts': 80 },
   },
   extension: {
     pkg: 'packages/extension',
@@ -40,7 +40,7 @@ const TARGETS = {
     engine: true, // storage.ts reads the detector list
     link: ['happy-dom'],
     test: { include: ['test/**/*.test.ts'], environment: 'node', setupFiles: ['./test/setup.ts'] },
-    modules: { 'src/gate.ts': 95, 'src/storage.ts': 95, 'src/reporter.ts': 95, 'src/mask.ts': 95, 'src/send-button.ts': 80 },
+    modules: { 'src/gate.ts': 95, 'src/storage.ts': 95, 'src/reporter.ts': 95, 'src/mask.ts': 95, 'src/send-button.ts': 80, 'src/file-kind.ts': 95, 'src/file-plan.ts': 95, 'src/scan.ts': 90, 'src/first-run.ts': 95 },
   },
 }
 

@@ -1,7 +1,8 @@
 # The proxy between an agent and the model API: the secret never reaches the API.
 Output docs/media/cli-proxy.gif
 Output docs/media/cli-proxy.mp4
-# VHS reads Set only before the first action: the height goes before the shared setup.
+# VHS reads Set only before the first action: the size goes before the shared setup.
+Set Width 1200
 Set Height 660
 Source docs/tapes/setup.tape
 

@@ -1,7 +1,8 @@
 # A hurried paste: typos, odd spacing, a split key, an encoded header.
 Output docs/media/cli-messy.gif
 Output docs/media/cli-messy.mp4
-# VHS reads Set only before the first action: the height goes before the shared setup.
+# VHS reads Set only before the first action: the size goes before the shared setup.
+Set Width 1200
 Set Height 790
 Source docs/tapes/setup.tape
 

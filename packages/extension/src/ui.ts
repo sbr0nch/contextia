@@ -1,6 +1,8 @@
 import type { Finding } from '@sbr0nch/contextia-engine'
 import type { Composer } from './composer.js'
 import type { Mode } from './storage.js'
+import type { FileDialog } from './file-guard.js'
+import { FILE_CAP, formatSize, secretsPhrase, type Choice } from './file-plan.js'
 import { mask } from './mask.js'
 import { markNode } from './brand.js'
 import { alignSpan } from './align.js'
@@ -127,6 +129,42 @@ const STYLE = `
   transform: translateX(-50%) translateY(6px);
 }
 .cx-banner.cx-on { transform: translateX(-50%); }
+
+/* A short message about attached files: what was done, or what was not checked. Ink on paper;
+   vermilion when a file was kept out. */
+.cx-note {
+  position: fixed; left: 50%; bottom: 58px; z-index: 2147483647;
+  display: flex; align-items: center; gap: 9px; color: ${INK};
+  padding: 9px 13px; font: 600 12px/1.4 ${FONT};
+  width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
+  opacity: 0; pointer-events: none;
+  transform: translateX(-50%) translateY(6px);
+  transition: opacity .14s ${EASE}, transform .14s ${EASE};
+}
+.cx-note.cx-on { opacity: 1; pointer-events: auto; transform: translateX(-50%); }
+.cx-note .cx-mark { flex: 0 0 auto; }
+.cx-note.cx-alert-note { background: ${VERM}; color: ${PAPER}; }
+.cx-note.cx-alert-note .cx-mark { color: ${PAPER}; }
+
+/* The dialog for files with secrets: modal, over a scrim that keeps clicks off the page. */
+.cx-scrim {
+  position: fixed; inset: 0; z-index: 2147483647;
+  display: flex; align-items: center; justify-content: center; padding: 12px;
+  background: rgba(17, 17, 17, .42);
+}
+.cx-modal {
+  width: 440px; max-width: 100%; max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box;
+  color: ${INK}; font: 13px/1.45 ${FONT}; color-scheme: light; scrollbar-color: ${INK3} transparent;
+}
+.cx-modal-body { padding: 14px 16px 2px; }
+.cx-file { margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+.cx-file .cx-sev { position: relative; top: -1px; }
+.cx-file-name { font-weight: 700; word-break: break-all; }
+.cx-file-note { color: ${INK3}; font-size: 12px; margin: 0 0 10px; }
+.cx-modal-act { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px 16px; }
+.cx-modal-act button { padding: 8px 12px; font-size: 12px; }
+.cx-modal .cx-go { border: 1px solid ${INK}; }
+.cx-modal button:focus-visible { outline: 2px solid ${INK}; outline-offset: 2px; }
 `
 
 export class Hud {
@@ -139,9 +177,14 @@ export class Hud {
   private popover!: HTMLElement
   private tooltip!: HTMLElement
   private banner!: HTMLElement
+  private region!: HTMLElement
+  private note!: HTMLElement
+  private alertNote!: HTMLElement
   private open = false
   private tipTimer: ReturnType<typeof setTimeout> | undefined
   private bannerTimer: ReturnType<typeof setTimeout> | undefined
+  private noteTimer: ReturnType<typeof setTimeout> | undefined
+  private alertTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(private handlers: UIHandlers) {
     this.host = document.createElement('div')
@@ -197,13 +240,144 @@ export class Hud {
     // A blocked send is shown for a few seconds; this is how it reaches someone who cannot see it.
     this.banner.setAttribute('role', 'alert')
 
+    // Notes about attached files. Separate from the banner, which a rescan of the composer hides.
+    this.note = el('div', 'cx-note glass')
+    this.note.setAttribute('role', 'status')
+    this.alertNote = el('div', 'cx-note cx-alert-note glass')
+    this.alertNote.setAttribute('role', 'alert')
+
     // One landmark for everything the extension puts on the page, so it is not loose content
     const region = el('div', 'cx-region')
     region.setAttribute('role', 'region')
     region.setAttribute('aria-label', 'Contextia')
-    region.append(this.overlay, this.indicator, this.popover, this.tooltip, this.banner)
+    region.append(this.overlay, this.indicator, this.popover, this.tooltip, this.banner, this.note, this.alertNote)
+    this.region = region
     this.root.append(region)
     document.body.appendChild(this.host)
+  }
+
+  /** A short note about attached files. An alert (a file kept out) stays longer than a status. */
+  notice(text: string, tone: 'info' | 'alert'): void {
+    const alert = tone === 'alert'
+    const node = this.showNote(alert ? this.alertNote : this.note, text)
+    if (alert) {
+      if (this.alertTimer) clearTimeout(this.alertTimer)
+      this.alertTimer = setTimeout(() => node.classList.remove('cx-on'), 8000)
+    } else {
+      delete node.dataset['progress']
+      if (this.noteTimer) clearTimeout(this.noteTimer)
+      this.noteTimer = setTimeout(() => node.classList.remove('cx-on'), 6000)
+    }
+  }
+
+  /** "Checking report.csv for secrets…" while a slow check runs; null takes it away. */
+  progress(text: string | null): void {
+    if (text !== null) {
+      if (this.noteTimer) clearTimeout(this.noteTimer) // stays until the check ends
+      this.showNote(this.note, text).dataset['progress'] = '1'
+    } else if (this.note.dataset['progress']) {
+      delete this.note.dataset['progress']
+      this.note.classList.remove('cx-on')
+    }
+  }
+
+  private showNote(node: HTMLElement, text: string): HTMLElement {
+    const mark = el('span', 'cx-mark')
+    mark.replaceChildren(markNode())
+    node.replaceChildren(mark, el('span', '', text))
+    node.classList.add('cx-on')
+    return node
+  }
+
+  /**
+   * Ask what to do with attached files that hold secrets. Modal: focus moves to the first button
+   * and stays in the dialog, Escape means "Don't attach", and focus goes back where it was.
+   */
+  askFiles(d: FileDialog): Promise<Choice> {
+    return new Promise((resolve) => {
+      const before = deepActiveElement()
+      const n = d.flagged.length
+      const scrim = el('div', 'cx-scrim')
+      const box = el('div', 'cx-modal glass')
+      box.setAttribute('role', 'dialog')
+      box.setAttribute('aria-modal', 'true')
+      box.setAttribute('aria-labelledby', 'cx-files-title')
+      box.setAttribute('aria-describedby', 'cx-files-body')
+
+      const head = el('div', 'cx-head')
+      const title = el('span', 'cx-title', n === 1 ? '1 file with secrets' : `${n} files with secrets`)
+      title.id = 'cx-files-title'
+      head.append(title)
+
+      const body = el('div', 'cx-modal-body')
+      body.id = 'cx-files-body'
+      for (const f of d.flagged) {
+        const line = el('p', 'cx-file')
+        const crit = f.findings.some((x) => x.severity === 'critical')
+        const text = el('span')
+        text.append(el('span', 'cx-file-name', f.name), document.createTextNode(` ${secretsPhrase(f.findings)}`))
+        line.append(el('span', `cx-sev ${crit ? 'critical' : 'warning'}`), text)
+        body.append(line)
+      }
+      for (const u of d.unchecked) {
+        const line = el('p', 'cx-file')
+        const why = u.reason === 'too-large' ? `is larger than ${formatSize(FILE_CAP)} and was not checked` : 'could not be read and was not checked'
+        const text = el('span')
+        text.append(el('span', 'cx-file-name', u.name), document.createTextNode(` ${why}: ${d.block ? 'it is not attached' : 'it is attached as it is'}.`))
+        line.append(el('span', 'cx-sev warning'), text)
+        body.append(line)
+      }
+      if (d.others > 0) {
+        body.append(el('p', 'cx-file-note', d.others === 1 ? '1 other file is attached as it is.' : `${d.others} other files are attached as they are.`))
+      }
+      body.append(el('p', 'cx-file-note', 'A redacted copy is the same file with each secret replaced by a placeholder.'))
+      if (d.block) body.append(el('p', 'cx-file-note', 'Block mode attaches a file with secrets only as a redacted copy.'))
+      else if (!d.offerOriginal) body.append(el('p', 'cx-file-note', 'Your organization does not let a file with secrets be attached as it is.'))
+
+      const act = el('div', 'cx-modal-act')
+      const buttons: HTMLButtonElement[] = []
+      const button = (cls: string, label: string, choice: Choice) => {
+        const b = el('button', cls, label) as HTMLButtonElement
+        b.type = 'button'
+        b.dataset['choice'] = choice
+        b.addEventListener('click', () => close(choice))
+        buttons.push(b)
+        act.append(b)
+      }
+      button('cx-go', n === 1 ? 'Attach a redacted copy' : 'Attach redacted copies', 'redact')
+      if (d.offerOriginal) button('cx-ghost', 'Attach anyway', 'original')
+      button('cx-ghost', "Don't attach", 'drop')
+
+      box.append(head, body, act)
+      scrim.append(box)
+
+      // While the dialog is open its keys are its own: the page's shortcuts must not act on them.
+      const onKey = (e: KeyboardEvent) => {
+        const inside = e.composedPath().includes(box)
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          close('drop')
+        } else if (e.key === 'Tab') {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          const at = buttons.indexOf(this.root.activeElement as HTMLButtonElement)
+          const next = at === -1 ? 0 : (at + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length
+          buttons[next]!.focus()
+        } else if (inside) {
+          e.stopImmediatePropagation()
+        }
+      }
+      const close = (choice: Choice) => {
+        window.removeEventListener('keydown', onKey, true)
+        scrim.remove()
+        if (before?.isConnected) before.focus({ preventScroll: true })
+        resolve(choice)
+      }
+      window.addEventListener('keydown', onKey, true)
+      this.region.append(scrim)
+      buttons[0]!.focus()
+    })
   }
 
   /**
@@ -366,6 +540,13 @@ export class Hud {
   destroy(): void {
     this.host.remove()
   }
+}
+
+/** The focused element, looking inside open shadow roots, which document.activeElement does not. */
+function deepActiveElement(): HTMLElement | null {
+  let a = document.activeElement as HTMLElement | null
+  while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement as HTMLElement
+  return a
 }
 
 function el(tag: string, className = '', text = ''): HTMLElement {

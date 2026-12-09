@@ -15,12 +15,9 @@
 import { createServer, request } from 'node:http'
 import { connect } from 'node:net'
 import { spawn } from 'node:child_process'
-import { resolve, dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { waitForPort } from './wait-port.mjs'
+import { cliCommand, cliLabel } from './cli-command.mjs'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const CLI = join(here, 'dist/cli.js')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const results = []
@@ -55,11 +52,9 @@ await new Promise((r) => upstream.listen(0, '127.0.0.1', r))
 const UP = upstream.address().port
 const PORT = 8913
 
-const proxy = spawn(
-  process.execPath,
-  [CLI, 'proxy', '--port', String(PORT), '--mode', 'redact', '--upstream', `http://127.0.0.1:${UP}`],
-  { stdio: ['ignore', 'ignore', 'pipe'] },
-)
+const proxy = spawn(...cliCommand(['proxy', '--port', String(PORT), '--mode', 'redact', '--upstream', `http://127.0.0.1:${UP}`]), {
+  stdio: ['ignore', 'ignore', 'pipe'],
+})
 let stderr = ''
 proxy.stderr.on('data', (d) => (stderr += d))
 await waitForPort(PORT, proxy)
@@ -150,7 +145,7 @@ const noise = stderr
 record(noise.length === 0, 'logs no unhandled errors', noise.slice(0, 3).join(' | '))
 
 const line = '-'.repeat(70)
-console.log(`\n${line}\nProxy resilience\n${line}`)
+console.log(`\n${line}\nProxy resilience: ${cliLabel}\n${line}`)
 for (const [ok, name, detail] of results) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${name}${detail ? `\n          ${detail}` : ''}`)
 }

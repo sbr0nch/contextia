@@ -55,7 +55,7 @@ const HALF = 250_000
  * A single match longer than 250,000 characters is not found.
  */
 export function detectAll(text: string, config: Config): Finding[] {
-  if (text.length <= MAX_INPUT) return detect(text, config)
+  if (text.length <= MAX_INPUT) return onePerSpan(detect(text, config))
   const out: Finding[] = []
   for (let off = 0; ; off += MAX_INPUT - 2 * HALF) {
     const last = off + MAX_INPUT >= text.length
@@ -69,7 +69,23 @@ export function detectAll(text: string, config: Config): Finding[] {
     }
     if (last) break
   }
-  return out.sort((a, b) => a.start - b.start || b.end - a.end || a.type.localeCompare(b.type))
+  return onePerSpan(out.sort((a, b) => a.start - b.start || b.end - a.end || a.type.localeCompare(b.type)))
+}
+
+// Detectors that find a secret by the name it is given rather than by its format. When one of
+// them and a format detector report the same span, it is one secret: the format detector names
+// it better (`anthropic_key` rather than `env_secret`), and counting both would say two.
+export const BY_NAME = new Set(['env_secret', 'generic_high_entropy', 'secret_assignment', 'http_auth_header', 'url_credential_param', 'password_in_text'])
+
+/** One finding per span: the format detector's when there is one. Order is kept. */
+export function onePerSpan<T extends Finding>(found: T[]): T[] {
+  const best = new Map<string, T>()
+  for (const f of found) {
+    const key = `${f.start}:${f.end}`
+    const seen = best.get(key)
+    if (!seen || (BY_NAME.has(seen.type) && !BY_NAME.has(f.type))) best.set(key, f)
+  }
+  return found.filter((f) => best.get(`${f.start}:${f.end}`) === f)
 }
 
 export interface LocatedFinding extends Finding {

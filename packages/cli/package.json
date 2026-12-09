@@ -1,6 +1,6 @@
 {
   "name": "@sbr0nch/contextia",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Contextia secret detection for the terminal.",
   "license": "Apache-2.0",
   "type": "module",
@@ -13,6 +13,7 @@
   ],
   "scripts": {
     "build": "node build.mjs",
+    "build:binary": "node build-binary.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "prepublishOnly": "npm run build",
@@ -22,6 +23,7 @@
     "@sbr0nch/contextia-engine": "*",
     "@types/node": "^26.2.0",
     "esbuild": "^0.28.2",
+    "postject": "1.0.0-alpha.6",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   },

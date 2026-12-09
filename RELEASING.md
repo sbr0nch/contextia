@@ -15,7 +15,7 @@ it prints the checklist below filled in with the version it found.
 |---|---|---|
 | npm `@sbr0nch/contextia-engine` | `packages/engine/package.json` | the `Release` workflow, from a tag |
 | npm `@sbr0nch/contextia` | `packages/cli/package.json` | the `Release` workflow, from a tag |
-| GitHub release | the git tag | the `Release` workflow, with every package attached |
+| GitHub release | the git tag | the `Release` workflow, with every package and the standalone binaries attached |
 | Chrome Web Store | `packages/extension/package.json` | you: upload `contextia-chrome-X.Y.Z.zip` |
 | Firefox AMO | `packages/extension/package.json` | you: upload `contextia-firefox-X.Y.Z.zip` + the source zip |
 | Edge Add-ons | `packages/extension/package.json` | you: upload the same `contextia-chrome-X.Y.Z.zip` |
@@ -53,7 +53,8 @@ cannot be un-published, so nothing goes out before the tag exists.
    continue on a FAIL.
 3. Merge to `main` through a pull request and wait for CI to be green.
 4. Optional dry run: Actions, `Release`, Run workflow. It builds and tests
-   everything and attaches the packages to the run, without publishing.
+   everything, the five standalone binaries included, and attaches the packages
+   and the binaries to the run, without publishing.
 5. **Tag the merge commit.** Lightweight, never annotated, so no name or email is
    written into the object:
    ```
@@ -66,8 +67,22 @@ cannot be un-published, so nothing goes out before the tag exists.
    zips, the source zip, a CycloneDX SBOM per package (`scripts/sbom.mjs`) and
    `SHA256SUMS`. A version already on npm is skipped, so
    re-running a failed run is safe.
+
+   The standalone binaries (`contextia-linux-x64`, `contextia-linux-arm64`,
+   `contextia-macos-arm64`, `contextia-macos-x64`, `contextia-windows-x64.exe`)
+   are built and tested in the same run, each on a runner of its platform
+   (`.github/workflows/binaries.yml`). The `attach-binaries` job then adds them
+   to the release with `install.sh` and `NODE-LICENSE.txt`, and replaces
+   `SHA256SUMS` with one that covers every file. It runs after npm, so a slow
+   runner holds up only the binaries. Hosted macOS runners are sometimes never
+   assigned: if a macOS job failed or was cancelled, open the run and choose
+   **Re-run failed jobs**. The binaries are rebuilt from the same commit and
+   `attach-binaries` runs again; nothing on npm changes.
 6. Check npm: `npm view @sbr0nch/contextia version`, then prove the published
-   artifact runs: `npx --yes @sbr0nch/contextia@X.Y.Z version`.
+   artifact runs: `npx --yes @sbr0nch/contextia@X.Y.Z version`. Check the
+   binaries the way a user gets them:
+   `curl -fsSL https://github.com/sbr0nch/contextia/releases/download/vX.Y.Z/install.sh | CONTEXTIA_VERSION=X.Y.Z sh`,
+   then `~/.local/bin/contextia version`.
 7. **Chrome Web Store**: upload `contextia-chrome-X.Y.Z.zip` from the release as
    a new version of the item. Listing text: `docs/store-listing.md`; images:
    `docs/store-assets/`.

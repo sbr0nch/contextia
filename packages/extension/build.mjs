@@ -24,6 +24,7 @@ const ctx = await esbuild.context({
     background: 'src/background.ts',
     popup: 'src/popup.ts',
     options: 'src/options.ts',
+    welcome: 'src/welcome.ts',
   },
   outdir,
 })

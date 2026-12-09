@@ -1,14 +1,17 @@
 import { appendFileSync, createReadStream, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { asText } from './files.js'
+import { allowedBy } from './allow.js'
 import { createInterface } from 'node:readline'
 import { hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
 import { redact, detectors, type Finding } from '@sbr0nch/contextia-engine'
-import { configFor, detectAll, locate, maskValue, type ScanOptions } from './core.js'
+import { configFor, detectAll, locate, maskValue, onePerSpan, type ScanOptions } from './core.js'
 import { startProxy, createProxyServer, auditLines, type AuditEvent, type ProxyMode, type CustomRules } from './proxy.js'
 import { styleFor, contextLine } from './style.js'
 import { ReportBuilder, formatReport, monthRange, validDay } from './report.js'
+import { verifiedScan } from './scan-verify.js'
 
 declare const __CONTEXTIA_VERSION__: string
 
@@ -47,10 +50,14 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', '.venv', 'dist
 // Binary-ish extensions: reading them as utf8 produces noise, not findings.
 const SKIP_EXT = /\.(png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tgz|xz|7z|rar|mp[34]|mov|woff2?|ttf|eot|wasm|so|dylib|dll|exe|class|jar|pyc|lock)$/i
 
+// Files in a scanned folder that a `.contextiaignore` lists: left out, as the agent hooks leave
+// them, and counted for the summary. A file named on the command line is always scanned.
+let leftOut = 0
+
 // Dotfiles are read: `.env.production`, `.aws/credentials`, `.npmrc` and `.netrc`
 // are where secrets live. A symlink to a file is read; a symlink to a directory
 // is not followed, so a loop cannot trap the walk.
-function walk(dir: string, out: string[], seen: Set<string> = new Set()): void {
+function walk(dir: string, out: string[], seen: Set<string> = new Set(), listed = false): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, e.name)
     const dirLike = e.isDirectory()
@@ -63,15 +70,22 @@ function walk(dir: string, out: string[], seen: Set<string> = new Set()): void {
       }
     }
     if (dirLike) {
-      if (!SKIP_DIRS.has(e.name)) walk(full, out, seen)
+      if (!SKIP_DIRS.has(e.name)) walk(full, out, seen, listed || allowedBy(realpathSync(full), true) !== undefined)
     } else if (fileLike && !SKIP_EXT.test(e.name)) {
       // the same file under two names (a symlink inside the tree) is read once
       const real = realpathSync(full)
       if (seen.has(real)) continue
       seen.add(real)
-      out.push(full)
+      if (listed || allowedBy(real) !== undefined) leftOut++
+      else out.push(full)
     }
   }
+}
+
+/** The line that says how many files a `.contextiaignore` kept out of the scan, or ''. */
+function leftOutNote(): string {
+  if (leftOut === 0) return ''
+  return `${leftOut} file${leftOut === 1 ? '' : 's'} in the folders scanned ${leftOut === 1 ? 'was' : 'were'} left out: a .contextiaignore lists ${leftOut === 1 ? 'it' : 'them'}.`
 }
 
 /**
@@ -105,15 +119,18 @@ function inputs(): Array<{ name: string; text: string }> {
       process.stderr.write(`contextia: cannot read ${f}\n`)
       process.exit(2)
     }
-    // A NUL byte in the first 8000 is a binary file (git's own test): an image or an archive a
-    // hook or a CI job passed by name. Read as text it gives noise, not findings.
-    if (bytes.subarray(0, 8000).includes(0)) continue
-    out.push({ name: f, text: bytes.toString('utf8') })
+    // UTF-16 (a file saved by PowerShell or Notepad) is decoded. Other bytes with a NUL in the
+    // first 8000 are a binary file (git's own test): an image or an archive a hook or a CI job
+    // passed by name. Read as text it gives noise, not findings.
+    const { text, binary } = asText(bytes)
+    if (binary) continue
+    out.push({ name: f, text })
   }
   return out
 }
 
 function cmdScan(): void {
+  if (flags.has('--verify') || flags.has('--only-live')) return cmdScanVerify()
   const config = configFor(opts)
   const json = flags.has('--json')
   if (!json && out.on) return scanStyled(config)
@@ -134,24 +151,10 @@ function cmdScan(): void {
   }
   if (json) process.stdout.write(JSON.stringify(rows, null, 2) + '\n')
   else process.stderr.write(`\n${total} secret${total === 1 ? '' : 's'} found\n`)
+  if (leftOut > 0) process.stderr.write(`${leftOutNote()}\n`)
   // Not process.exit(): stdout may be a pipe, which is written asynchronously, and
   // exiting here cut a large --json output at 65,536 bytes. Let the stream drain.
   process.exitCode = total > 0 ? 1 : 0
-}
-
-// Detectors that find a secret by the name it is given, or by its entropy: when one of them and
-// a vendor detector report the very same characters, a person needs to read it once, under
-// the vendor's name ("AWS access key ID", not also "Secret in KEY=value").
-const BY_NAME = new Set(['env_secret', 'generic_high_entropy', 'secret_assignment', 'http_auth_header', 'url_credential_param', 'password_in_text'])
-
-function onePerSpan<T extends Finding>(found: T[]): T[] {
-  const best = new Map<string, T>()
-  for (const f of found) {
-    const key = `${f.start}:${f.end}`
-    const seen = best.get(key)
-    if (!seen || (BY_NAME.has(seen.type) && !BY_NAME.has(f.type))) best.set(key, f)
-  }
-  return found.filter((f) => best.get(`${f.start}:${f.end}`) === f)
 }
 
 // `contextia scan` at a terminal: grouped by file, each finding on the line it sits on with
@@ -164,7 +167,7 @@ function scanStyled(config: ReturnType<typeof configFor>): void {
   let total = 0
   const hit: string[] = []
   for (const { name, text } of files) {
-    const found = onePerSpan(locate(text, detectAll(text, config)))
+    const found = locate(text, detectAll(text, config))
     if (found.length === 0) continue
     hit.push(name)
     w()
@@ -190,7 +193,38 @@ function scanStyled(config: ReturnType<typeof configFor>): void {
       w(`${out.dim('A copy without them:')} contextia redact ${only} > ${clean}`)
     }
   }
+  if (leftOut > 0) w(out.dim(leftOutNote()))
   process.exitCode = total > 0 ? 1 : 0
+}
+
+// --- scan --verify -----------------------------------------------------------------------
+// The one scan path that makes requests, and only when asked: each credential found goes to its
+// own provider's API, nowhere else (src/verify.ts). Output and exit codes: src/scan-verify.ts.
+function cmdScanVerify(): void {
+  const files = inputs()
+  if (leftOut > 0) process.stderr.write(`${leftOutNote()}\n`)
+  verifiedScan({
+    files,
+    config: configFor(opts),
+    json: flags.has('--json'),
+    explain: flags.has('--explain'),
+    onlyLive: flags.has('--only-live'),
+    style: out,
+    version: __CONTEXTIA_VERSION__,
+    onePerSpan,
+    verify: { userAgent: `contextia/${__CONTEXTIA_VERSION__}` },
+    stdout: (s) => void process.stdout.write(s),
+    stderr: (s) => void process.stderr.write(s),
+    progress: err.on && !flags.has('--json') ? (s) => void process.stderr.write(`${err.dim(s)}\n`) : undefined,
+  }).then(
+    (code) => {
+      process.exitCode = code
+    },
+    (e: Error) => {
+      process.stderr.write(`contextia: --verify failed: ${e.message}\n`)
+      process.exit(2)
+    },
+  )
 }
 
 function cmdRedact(): void {
@@ -442,6 +476,37 @@ function cmdVersion(): void {
   process.stdout.write(`contextia ${__CONTEXTIA_VERSION__}\n`)
 }
 
+// ---- Coding agents: hook, install, uninstall -----------------------------------------------
+// The code lives in hook.ts and install.ts and is loaded only for these commands. `contextia
+// hook` normally starts in main.ts, which skips loading this file; this path serves a direct
+// import of cli.ts.
+
+async function cmdHook(): Promise<void> {
+  const { runHook } = await import('./hook.js')
+  await runHook(argv[1])
+}
+
+async function cmdInstall(action: 'install' | 'uninstall'): Promise<void> {
+  const { runInstall } = await import('./install.js')
+  process.exitCode = runInstall(action, argv.slice(1))
+}
+
+const AGENT_HELP = `  hook <tool>          Run by a coding agent before a prompt, file read or command:
+                       blocks it when it holds a secret. Tools: claude, cursor,
+                       windsurf, gemini, copilot, codex
+  install <tool>       Add that hook to the tool's settings (user level; --project
+                       for this repository only; --list shows what is where)
+  uninstall <tool>     Remove Contextia's hook from the tool's settings
+`
+
+const AGENT_EXAMPLES = `
+  # Coding agents: check prompts and the files they read (see docs/AGENTS.md)
+  contextia install claude                          # or cursor, windsurf, gemini, copilot, codex
+  contextia install --list                          # what is installed where
+`
+
+// ---- end of coding agents ------------------------------------------------------------------
+
 function cmdHelp(): void {
   process.stdout.write(`contextia ${__CONTEXTIA_VERSION__}: keep secrets out of AI, from the terminal
 
@@ -458,7 +523,7 @@ Commands:
   report [files...]    Summarize an --events-file: secrets found, blocked,
                        redacted or sent anyway, by detector and site
   list                 List the available detectors
-  version              Print the version
+${AGENT_HELP}  version              Print the version
   help                 Show this help
 
 Options:
@@ -467,6 +532,11 @@ Options:
                        numbers, IBANs, cards, identity and tax numbers
   --json               (scan) machine-readable output
   --explain            (scan) print why each match was flagged
+  --verify             (scan) ask each key's own provider whether it still works:
+                       live, not live or unknown. Off by default: only with it
+                       does scan send anything, each key to its provider's API
+  --only-live          (scan) --verify, then list only the live keys; exit 1
+                       only when one is live
   --mode <m>           (proxy) warn | redact | block        (default: redact)
   --port <n>           (proxy) listen port                  (default: 8787)
   --host <h>           (proxy) interface to bind            (default: 127.0.0.1)
@@ -476,7 +546,7 @@ Options:
   --redact-file <p>    (proxy) JSON { "values": [], "patterns": [] } of your own
                        data to always redact, on top of detected secrets
   --reversible         (proxy, redact mode) restore the original values in the
-                       LLM's response via a local vault (buffers the response)
+                       LLM's response via a local vault, as it streams
   --no-signature       (proxy, redact mode) don't prepend the one-line
                        "redacted by Contextia" note to redacted requests
   --events-file <p>    (proxy) append every catch, the proxy's and the browser
@@ -492,6 +562,7 @@ Examples:
   contextia scan .env src/                       # check files for secrets
   git diff | contextia scan                      # check a diff in a pre-commit hook
   contextia redact server.log > clean.log        # share a log without credentials
+  contextia scan --verify .                      # which keys found still work
   contextia report --month 2026-12 events.jsonl  # what was caught this month
 
   # AI-DLP: wrap your agent so secrets are redacted before requests leave (one step)
@@ -502,14 +573,22 @@ Examples:
   contextia proxy --mode redact
   ANTHROPIC_BASE_URL=http://localhost:8787 claude
   #   live stats at http://localhost:8787/__contextia
-
+${AGENT_EXAMPLES}
 Everything runs locally. No network requests beyond forwarding the agent's own
-request to the LLM API it was already calling.
+request to the LLM API it was already calling, and, only with scan --verify,
+asking each key's provider about that key.
 `)
 }
 
+// `contextia proxy --help` prints the help rather than starting a proxy. After `--` the words
+// are the agent's (`contextia run -- claude --help`), and install has a help of its own.
+const own = argv.indexOf('--') === -1 ? argv : argv.slice(0, argv.indexOf('--'))
+const wantsHelp = !['hook', 'install', 'uninstall'].includes(command) && (own.includes('--help') || own.includes('-h'))
+
 if (command === 'version' || flags.has('--version') || argv.includes('-v')) {
   cmdVersion()
+} else if (wantsHelp) {
+  cmdHelp()
 } else {
   switch (command) {
     case 'scan':
@@ -532,6 +611,19 @@ if (command === 'version' || flags.has('--version') || argv.includes('-v')) {
       break
     case 'list':
       cmdList()
+      break
+    case 'hook':
+      // Exit 2 on a failure to load: hosts read it as a block, and any other code lets the action through.
+      cmdHook().catch((e: Error) => {
+        process.stderr.write(`Contextia could not start its hook (${e.message}), so the action was blocked rather than let through unchecked.\n`, () => process.exit(2))
+      })
+      break
+    case 'install':
+    case 'uninstall':
+      cmdInstall(command).catch((e: Error) => {
+        process.stderr.write(`contextia: ${command} failed: ${e.message}\n`)
+        process.exit(2)
+      })
       break
     case 'help':
     case '--help':

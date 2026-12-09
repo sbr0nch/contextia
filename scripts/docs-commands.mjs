@@ -18,9 +18,10 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, symlinkSyn
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cliCommand, cliLabel } from '../packages/cli/cli-command.mjs'
 
+// CONTEXTIA_BIN=<file> runs every check against a standalone binary instead of dist/cli.js.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const CLI = join(root, 'packages/cli/dist/cli.js')
 
 const results = []
 function check(name, fn) {
@@ -34,7 +35,7 @@ function check(name, fn) {
 
 function run(args, opts = {}) {
   try {
-    const stdout = execFileSync(process.execPath, [CLI, ...args], {
+    const stdout = execFileSync(...cliCommand(args), {
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
       input: opts.input ?? '',
@@ -105,6 +106,18 @@ try {
     assert(/why:/.test(r.stdout), 'no explanation printed')
   })
 
+  // contextia help: `contextia scan --verify .`. An AWS key ID with no secret beside it
+  // cannot be checked, so nothing is sent: the finding is unknown and the exit code is the
+  // scan's. With --only-live nothing is listed and the exit is 0. (Requests themselves are
+  // tested in packages/cli/test/verify-process.test.ts, where a spy answers them.)
+  check('scan --verify marks a key it cannot check as unknown; --only-live then exits 0', () => {
+    const r = run(['scan', '--verify', 'src/leak.ts'], { cwd: box })
+    assert(r.code === 1, `expected exit 1, got ${r.code}`)
+    assert(/aws_access_key_id .* unknown: no AWS secret access key found next to this key ID/.test(r.stdout), r.stdout)
+    const live = run(['scan', '--only-live', 'src/leak.ts'], { cwd: box })
+    assert(live.code === 0 && live.stdout === '', `exited ${live.code}: ${live.stdout}`)
+  })
+
   // README: `contextia redact server.log > clean.log`
   check('redact removes the secret and keeps the rest', () => {
     const r = run(['redact', 'src/leak.ts'], { cwd: box })
@@ -148,6 +161,20 @@ try {
       assert(run(['scan', 'logo.bin'], { cwd: box }).code === 0, 'a binary file alone did not exit 0')
     } finally {
       rmSync(bin, { force: true })
+    }
+  })
+
+  // PowerShell's `>` and Notepad save UTF-16: every other byte is NUL, which is not a binary file.
+  check('scan reads a UTF-16 file, with and without a byte-order mark', () => {
+    const files = { 'u16le.env': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('KEY=AKIAZ7Q4N2RXWB5KJ3TL\n', 'utf16le')]), 'u16bare.env': Buffer.from('KEY=AKIAZ7Q4N2RXWB5KJ3TL\n', 'utf16le') }
+    try {
+      for (const [name, bytes] of Object.entries(files)) {
+        writeFileSync(join(box, name), bytes)
+        const r = run(['scan', '--json', name], { cwd: box })
+        assert(r.code === 1 && JSON.parse(r.stdout).length === 1, `${name}: got ${r.code} ${r.stdout}`)
+      }
+    } finally {
+      for (const name of Object.keys(files)) rmSync(join(box, name), { force: true })
     }
   })
 
@@ -271,6 +298,28 @@ try {
     }
   })
 
+  // docs/AGENTS.md: the files a .contextiaignore lists are let through by the hooks. `scan .`
+  // leaves them out the same way and says how many; a file named outright is still scanned.
+  check('scan of a directory leaves out what .contextiaignore lists, and says how many', () => {
+    const tree = mkdtempSync(join(tmpdir(), 'contextia-ignore-'))
+    try {
+      const stripe = ['sk', 'live', 'a1B2c3D4a1B2c3D4a1B2c3D4'].join('_')
+      mkdirSync(join(tree, 'test/fixtures'), { recursive: true })
+      writeFileSync(join(tree, '.contextiaignore'), 'test/fixtures/\nsample.env\n')
+      writeFileSync(join(tree, 'test/fixtures/keys.txt'), `STRIPE_SECRET_KEY=${stripe}\n`)
+      writeFileSync(join(tree, 'test/fixtures/more.txt'), `STRIPE_SECRET_KEY=${stripe}\n`)
+      writeFileSync(join(tree, 'sample.env'), `STRIPE_SECRET_KEY=${stripe}\n`)
+      writeFileSync(join(tree, '.env'), `STRIPE_SECRET_KEY=${stripe}\n`)
+      const r = run(['scan', '.', '--json'], { cwd: tree })
+      const files = new Set(JSON.parse(r.stdout).map((x) => x.file.replace(/\\/g, '/').replace(/^\.\//, '')))
+      assert(files.size === 1 && files.has('.env'), `scanned: ${[...files].join(', ')}`)
+      assert(/3 files in the folders scanned were left out: a \.contextiaignore lists them/.test(r.stderr ?? ''), `no note on stderr: ${r.stderr}`)
+      assert(run(['scan', 'sample.env'], { cwd: tree }).code === 1, 'a file named outright was not scanned')
+    } finally {
+      rmSync(tree, { recursive: true, force: true })
+    }
+  })
+
   // A secret past the engine's 1,000,000 character cap used to give
   // "0 secrets found", exit 0, and a redact that printed it in clear.
   check('scan and redact reach a secret in the tail of a file over the engine cap', () => {
@@ -358,12 +407,77 @@ try {
     const missing = run(['report', join(box, 'none.jsonl')])
     assert(missing.code === 2 && /cannot read/.test(missing.stderr ?? ''), `exited ${missing.code}: ${missing.stderr}`)
   })
+
+  // ---- docs/AGENTS.md: install, uninstall, --list and the hook, on a throwaway home ----
+  const agentHome = join(box, 'agent-home')
+  const agentProj = join(box, 'agent-proj')
+  mkdirSync(agentHome)
+  mkdirSync(join(agentProj, '.git'), { recursive: true })
+  writeFileSync(join(agentProj, '.env'), 'AWS_ACCESS_KEY_ID=AKIAZ7Q4N2RXWB5KJ3TL\n')
+  const runAgent = (args, input = '') => {
+    try {
+      const stdout = execFileSync(...cliCommand(args), {
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        input,
+        cwd: agentProj,
+        env: { ...process.env, HOME: agentHome, USERPROFILE: agentHome, COPILOT_HOME: '', CODEX_HOME: '', CONTEXTIA_CONFIG: '' },
+      })
+      return { code: 0, stdout, stderr: '' }
+    } catch (e) {
+      return { code: e.status ?? -1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' }
+    }
+  }
+  const agentTools = ['claude', 'cursor', 'windsurf', 'gemini', 'copilot', 'codex']
+
+  check('--help lists hook, install and uninstall', () => {
+    const help = run(['--help']).stdout
+    for (const c of ['hook <tool>', 'install <tool>', 'uninstall <tool>', 'install --list']) assert(help.includes(c), `--help lacks ${c}`)
+  })
+  check('install <tool> writes each tool, a second run changes nothing, --list shows them', () => {
+    for (const tool of agentTools) {
+      const r = runAgent(['install', tool])
+      assert(r.code === 0 && r.stdout.startsWith(`${tool}: updated `), `install ${tool}: ${r.code} ${r.stdout}${r.stderr}`)
+      assert(/nothing changed/.test(runAgent(['install', tool]).stdout), `install ${tool} twice changed the file`)
+    }
+    const listed = runAgent(['install', '--list']).stdout
+    for (const tool of agentTools) assert(new RegExp(`^${tool}\\s+user\\s`, 'm').test(listed), `--list lacks ${tool}: ${listed}`)
+  })
+  check('install <tool> --project writes into the repository', () => {
+    const r = runAgent(['install', 'claude', '--project'])
+    assert(r.code === 0 && r.stdout.includes(join(agentProj, '.claude', 'settings.local.json')), r.stdout + r.stderr)
+    assert(runAgent(['uninstall', 'claude', '--project']).code === 0, 'uninstall --project failed')
+  })
+  check('hook claude blocks a prompt with a secret and a Read of .env, and .contextiaignore allows the file', () => {
+    const prompt = runAgent(['hook', 'claude'], JSON.stringify({ hook_event_name: 'UserPromptSubmit', cwd: agentProj, prompt: 'AKIAIOSFODNN7EXAMPLE' }))
+    assert(prompt.code === 2 && /"decision":"block"/.test(prompt.stdout), `prompt: ${prompt.code} ${prompt.stdout}`)
+    const read = JSON.stringify({ hook_event_name: 'PreToolUse', cwd: agentProj, tool_name: 'Read', tool_input: { file_path: '.env' } })
+    const denied = runAgent(['hook', 'claude'], read)
+    assert(denied.code === 2 && /"permissionDecision":"deny"/.test(denied.stdout), `read: ${denied.code} ${denied.stdout}`)
+    writeFileSync(join(agentProj, '.contextiaignore'), '.env\n')
+    const allowed = runAgent(['hook', 'claude'], read)
+    rmSync(join(agentProj, '.contextiaignore'))
+    assert(allowed.code === 0 && allowed.stdout === '', `with .contextiaignore: ${allowed.code} ${allowed.stdout}`)
+  })
+  check('uninstall <tool> removes what install wrote, and --list then shows nothing', () => {
+    for (const tool of agentTools) {
+      const r = runAgent(['uninstall', tool])
+      assert(r.code === 0 && /^(updated|removed) /.test(r.stdout.slice(tool.length + 2)), `uninstall ${tool}: ${r.stdout}${r.stderr}`)
+    }
+    assert(/not installed for any tool/.test(runAgent(['install', '--list']).stdout), 'something is still installed')
+  })
+  check('install and hook with a wrong tool exit 2 with a message', () => {
+    const a = runAgent(['install', 'vim'])
+    assert(a.code === 2 && /unknown tool vim/.test(a.stderr), `install vim: ${a.code} ${a.stderr}`)
+    const b = runAgent(['hook', 'vim'], '{}')
+    assert(b.code === 2 && b.stderr !== '', `hook vim: ${b.code} ${b.stderr}`)
+  })
 } finally {
   rmSync(box, { recursive: true, force: true })
 }
 
 const line = '-'.repeat(70)
-console.log(`\n${line}\nDocumented commands\n${line}`)
+console.log(`\n${line}\nDocumented commands: ${cliLabel}\n${line}`)
 for (const [ok, name, why] of results) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${name}${why ? `\n          ${why}` : ''}`)
 }

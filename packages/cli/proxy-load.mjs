@@ -12,11 +12,9 @@
 import { createServer, Agent, request } from 'node:http'
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { waitForPort } from './wait-port.mjs'
+import { cliCommand, cliLabel } from './cli-command.mjs'
 
-const CLI = join(dirname(fileURLToPath(import.meta.url)), 'dist/cli.js')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const results = []
 const record = (ok, name, detail = '') => results.push([ok, name, detail])
@@ -40,7 +38,7 @@ await new Promise((r) => upstream.listen(0, '127.0.0.1', r))
 
 async function withProxy(extra, fn) {
   const port = 20000 + Math.floor(Math.random() * 20000)
-  const p = spawn(process.execPath, [CLI, 'proxy', '--port', String(port), '--upstream', `http://127.0.0.1:${upstream.address().port}`, ...extra], { stdio: 'ignore' })
+  const p = spawn(...cliCommand(['proxy', '--port', String(port), '--upstream', `http://127.0.0.1:${upstream.address().port}`, ...extra]), { stdio: 'ignore' })
   await waitForPort(port, p)
   try {
     return await fn(port, p)
@@ -102,7 +100,7 @@ await withProxy(['--mode', 'redact'], async (port, p) => {
 upstream.close()
 agent.destroy()
 const line = '-'.repeat(70)
-console.log(`\n${line}\nProxy under load\n${line}`)
+console.log(`\n${line}\nProxy under load: ${cliLabel}\n${line}`)
 for (const [ok, name, detail] of results) console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${name}${detail ? `\n          ${detail}` : ''}`)
 const failed = results.filter(([ok]) => !ok).length
 console.log(failed ? `\n${failed} failed\n` : `\nall ${results.length} passed\n`)

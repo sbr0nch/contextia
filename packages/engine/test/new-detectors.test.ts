@@ -6,6 +6,7 @@ import { BIP39 } from '../src/detectors/_bip39.js'
 import { sha256 } from '../src/detectors/_sha256.js'
 import { EXPIRED_BEFORE, expiresAt } from '../src/detectors/url-credential-param.js'
 import { NAMED_AFTER, NAMED_BEFORE } from '../src/detectors/vendor-named.js'
+import { NEAR, NEAR_LINES } from '../src/detectors/aws-secret-access-key.js'
 import { nirValid, spainIdValid, steuerIdValid } from '../src/detectors/europe.js'
 import { PERSONAL_DATA, detectorsById } from '../src/index.js'
 
@@ -128,6 +129,148 @@ describe('env_secret and the shell', () => {
     expect(found('OLDPWD=/home/dev/app2\nPWD=/home/dev/app3', 'env_secret')).toEqual([])
     expect(found('DB_PWD=Tr0ub4dor3x', 'env_secret')).toEqual(['Tr0ub4dor3x'])
   })
+
+  it('leaves a URL, a hostname or a path under a name with AUTH, TOKEN or CREDENTIAL in it', () => {
+    for (const line of [
+      'NEXTAUTH_URL=http://localhost:3000',
+      'OAUTH_TOKEN_URL=https://auth.acme.io/oauth2/v1/token',
+      'AUTH0_DOMAIN=acme2.eu.auth0.com',
+      'GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/google/sa-2.json',
+    ]) {
+      expect(found(line, 'env_secret')).toEqual([])
+    }
+  })
+
+  it('still reads a URL that carries a credential, and base64 with slashes in it', () => {
+    expect(found('REDIS_AUTH_URL=redis://:Tr5x9abQ2@cache:6379/0', 'env_secret')).toEqual(['redis://:Tr5x9abQ2@cache:6379/0'])
+    expect(found('SLACK_TOKEN_URL=https://hooks.acme.io/T0001/B0002/Zk3pQ9wLx7Rt2Vb8Nc4M', 'env_secret')).toHaveLength(1)
+    expect(found('AUTH_SECRET=E/8TCf/D/xkWgBkQHhQZCRUWoJ8ZCAAf', 'env_secret')).toEqual(['E/8TCf/D/xkWgBkQHhQZCRUWoJ8ZCAAf'])
+  })
+
+  it('leaves the backtick that closes inline code out of the value', () => {
+    expect(found('Set `API_KEY=sk_abcd1234efgh` first.', 'env_secret')).toEqual(['sk_abcd1234efgh'])
+  })
+
+  it('leaves a test or default password and a documentation key alone', () => {
+    for (const line of ['POSTGRES_PASSWORD=test1234', '  - MYSQL_ROOT_PASSWORD=admin123', 'DB_PASSWORD=password1', `STRIPE_SECRET_KEY=sk_${'test'}_4eC39HqLyjWDarjtT1zdp7dc`]) {
+      expect(found(line, 'env_secret'), line).toEqual([])
+    }
+    expect(found('POSTGRES_PASSWORD=test1234Zk9', 'env_secret')).toEqual(['test1234Zk9'])
+  })
+})
+
+describe('aws_secret_access_key pairs a value with a key id next to it', () => {
+  const ID = 'AKIAIOSFODNN7EXAMPLE'
+  const VALUE = 'Ab3dEf01'.repeat(5)
+  const aws = (text: string) => found(text, 'aws_secret_access_key', only('aws_secret_access_key'))
+
+  it('pairs them within NEAR_LINES lines and NEAR characters, either way round', () => {
+    expect(aws(`${ID}${'\n'.repeat(NEAR_LINES)}${VALUE}`)).toEqual([VALUE])
+    expect(aws(`${VALUE}${'\n'.repeat(NEAR_LINES)}${ID}`)).toEqual([VALUE])
+    expect(aws(`${ID}${'\n'.repeat(NEAR_LINES + 1)}${VALUE}`)).toEqual([])
+    expect(aws(`${ID} ${'x '.repeat(NEAR / 2 - 1)}${VALUE}`)).toEqual([VALUE]) // 399 characters apart
+    expect(aws(`${ID} ${'x '.repeat(NEAR / 2)}${VALUE}`)).toEqual([]) // 401
+    expect(aws(`${ID}${' '.repeat(NEAR)}${VALUE}`)).toEqual([VALUE]) // exactly NEAR
+  })
+
+  it('gives a file the same findings alone and pasted after one that holds a key id', () => {
+    const credentials = `[default]\naws_access_key_id = ${ID}\n`
+    const log = `${'step: build\n'.repeat(5)}HEAD is now at ${'0f3a9c1b7e'.repeat(4)}\n`
+    expect(aws(log)).toEqual([])
+    expect(aws(credentials + log)).toEqual([])
+  })
+
+  it('leaves a commit hash and a URL parameter next to a key id alone', () => {
+    expect(aws(`${ID}\ncommit ${'0f3a9c1b7e'.repeat(4)}`)).toEqual([])
+    expect(aws(`GET /v1/items?access_token=${VALUE}\naws_access_key_id = ${ID}`)).toEqual([])
+    // in a URL even under an AWS name: AWS never takes the secret key in one
+    expect(aws(`GET /upload?aws_secret_access_key=${VALUE}\naws_access_key_id = ${ID}`)).toEqual([])
+    expect(aws(`aws_access_key_id = ${ID}\naws_secret_access_key = ${VALUE}`)).toEqual([VALUE])
+  })
+
+  it('leaves forty characters of a longer token alone', () => {
+    expect(aws(`LINEAR_API_KEY=lin_api_${VALUE}\nAWS_ACCESS_KEY_ID=${ID}`)).toEqual([])
+    expect(aws(`PLANETSCALE_TOKEN=pscale_tkn_${VALUE}\n[default]\naws_access_key_id = ${ID}`)).toEqual([])
+    expect(aws(`Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.${VALUE}\n${ID}`)).toEqual([])
+    expect(aws(`${ID} ${VALUE}_old`)).toEqual([])
+    // a full stop that ends a sentence is not part of the value
+    expect(aws(`The key ${ID} goes with ${VALUE}.`)).toEqual([VALUE])
+  })
+
+  it('leaves a value under the name of another credential, or sent as a bearer token, alone', () => {
+    for (const name of ['COHERE_API_KEY=', '  client_secret: \'', '"token": "', '{"cohere_api_key":"', 'Authorization: Bearer ']) {
+      expect(aws(`${name}${VALUE}\n[default]\naws_access_key_id = ${ID}`), name).toEqual([])
+    }
+  })
+
+  it('pairs a value under an AWS name, a password or no name at all', () => {
+    for (const before of [
+      'AWS_SECRET_ACCESS_KEY=',
+      '  secret_key = "',
+      '"SecretAccessKey": "',
+      "secretAccessKey: '",
+      'S3_SECRET=',
+      'password: ',
+      'AKIAIOSFODNN7EXAMPLE,', // the console's CSV download, under a header row
+      'new BasicAWSCredentials("AKIAIOSFODNN7EXAMPLE", "',
+    ]) {
+      expect(aws(`aws_access_key_id = ${ID}\n${before}${VALUE}`), before).toEqual([VALUE])
+    }
+  })
+})
+
+describe('db_connection_string and what stands in for the password', () => {
+  it('leaves a variable, a template, a placeholder and a mask alone', () => {
+    for (const url of [
+      'postgres://app:${POSTGRES_PASSWORD}@db:5432/app',
+      'redis://:$REDIS_PASSWORD@cache:6379/0',
+      'postgres://app:****@db.internal:5432/app',
+      'mongodb://{{.Values.user}}:{{.Values.password}}@mongo:27017',
+      'mysql://root:<password>@localhost:3306/app',
+      'amqp://guest:%(password)s@mq:5672',
+      'postgres://app:xxxx@db:5432/app',
+      'postgres://app:%DB_PASS%@db:5432/app',
+      'mysql://root:example@db',
+      'postgres://app:your_password@db.acme.io:5432/app',
+    ]) {
+      expect(found(url, 'db_connection_string'), url).toEqual([])
+    }
+    expect(found('postgres://app:Tr5x9abQ2@db:5432/app', 'db_connection_string')).toHaveLength(1)
+    expect(found('postgres://app:%40Tr5x9abQ2@db:5432/app', 'db_connection_string')).toHaveLength(1) // an escaped `@`
+    // a `$` inside a password is part of it, not a variable
+    expect(found('postgres://app:Tr5x9$abQ2@db.acme.io:5432/app', 'db_connection_string')).toHaveLength(1)
+  })
+
+  it('leaves a weak password alone at a local or example address, and reports it anywhere else', () => {
+    const local = [
+      'redis://:password@redis:6379',
+      'postgres://postgres:postgres@localhost/db',
+      'mysql://root:root@127.0.0.1:3306/app',
+      'postgresql://user:password@host/db',
+      'amqp://guest:guest@[::1]:5672',
+      'mongodb://admin:admin@mongo.test:27017',
+      'postgres://app:test1234@db.example.com/app',
+      'postgres://app:secret@host.docker.internal/app',
+      'amqp://foo:bar@localhost:5672', // the documentation pair
+    ]
+    for (const url of local) expect(found(url, 'db_connection_string'), url).toEqual([])
+    for (const url of local.map((u) => u.replace(/@[^/]+/, '@10.0.3.17:5432'))) {
+      expect(found(url, 'db_connection_string'), url).toHaveLength(1)
+    }
+    // a password someone chose is a finding at any address
+    expect(found('postgres://app:Xk9#mQ2vL8pR@db', 'db_connection_string')).toEqual(['postgres://app:Xk9#mQ2vL8pR@db'])
+    expect(found('postgres://app:Xk9mQ2vL8pR@localhost:5432/app', 'db_connection_string')).toHaveLength(1)
+  })
+})
+
+describe('bitcoin_wif_key and base64', () => {
+  it('leaves a run of base58 alone when it is a slice of a base64 line', () => {
+    const wif = 'K' + 'b'.repeat(51)
+    expect(found(`wallet: ${wif}`, 'bitcoin_wif_key')).toEqual([wif])
+    expect(found(`MIIC+${wif}/AgMBAAE=`, 'bitcoin_wif_key')).toEqual([])
+    // a line of a certificate: the run starts the line and a `/` ends it
+    expect(found(`-----BEGIN CERTIFICATE-----\n${wif}/x1y2z3a4\n-----END CERTIFICATE-----`, 'bitcoin_wif_key')).toEqual([])
+  })
 })
 
 describe('vendor tokens confirmed by a name', () => {
@@ -136,6 +279,20 @@ describe('vendor tokens confirmed by a name', () => {
     expect(found(`cohere ${'x '.repeat(NAMED_BEFORE / 2)}${MIXED40}`, 'cohere_key')).toEqual([])
     expect(found(`${MIXED40} is the cohere key`, 'cohere_key')).toEqual([MIXED40])
     expect(found(`${MIXED40} ${'x '.repeat(NAMED_AFTER / 2)}cohere`, 'cohere_key')).toEqual([])
+  })
+
+  it('reads a name on the line above or below, unless that line gives a value of its own', () => {
+    const KEY = '4c0883a69102937d'.repeat(4)
+    const eth = (text: string) => found(text, 'ethereum_private_key')
+    expect(eth(`deployer private key:\n${KEY}`)).toEqual([KEY])
+    expect(eth(`${KEY}\n^ the wallet key`)).toEqual([KEY])
+    expect(eth(`signer:\n  private_key: |\n    ${KEY}`)).toEqual([KEY]) // a YAML block under its name
+    expect(eth(`CHECKSUM_SHA256=${KEY}\nWALLET_PRIVATE_KEY=0x...`)).toEqual([])
+    expect(eth(`WALLET_PRIVATE_KEY: 0x...\nchecksum: ${KEY}`)).toEqual([])
+    // two lines away: a file pasted after a digest names its own values
+    expect(eth(`image sha256:${KEY}\n# settings\nDEPLOYER_PRIVATE_KEY=0x...`)).toEqual([])
+    // a sentence above, with a colon in it, names the line below; it gives no value of its own
+    expect(eth(`the deployer private key for prod: below\n${KEY}`)).toEqual([KEY])
   })
 
   it('reports the Okta form with its scheme once, with or without the name', () => {

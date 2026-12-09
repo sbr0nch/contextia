@@ -24,9 +24,25 @@ your browser. Everything runs on-device.
 npm i -g @sbr0nch/contextia
 ```
 
+No Node.js? The release has a single-file `contextia` for Linux, macOS and Windows:
+
+```bash
+curl -fsSL https://github.com/sbr0nch/contextia/releases/latest/download/install.sh | sh
+```
+
+(Windows: download `contextia-windows-x64.exe` from the
+[latest release](https://github.com/sbr0nch/contextia/releases/latest).)
+
 Scan files or a diff for secrets, with a plain-language reason for each hit:
 
 ![contextia scan](docs/media/cli-scan.gif)
+
+Found a key and want to know whether it still works? `--verify` asks the provider that issued
+it, at its read-only "who am I" endpoint, and marks each one live, not live or unknown (26
+providers, AWS through a signed STS call). Nothing is sent without the flag, and each key goes
+only to its own provider. `--only-live` lists the live ones only.
+
+![contextia scan --verify](docs/media/cli-verify.gif)
 
 Or run it as a **local proxy** between your AI agent and the LLM. It redacts (or
 blocks) secrets before the request leaves your machine, and never sends anything
@@ -48,23 +64,53 @@ no SIEM: found, blocked, redacted, sent anyway, by detector and site. See
 `--reversible` swaps each secret for a local token and restores the originals in
 the model's reply, so the answer stays usable while the real value never leaves.
 
+![contextia proxy --reversible](docs/media/cli-reversible.gif)
+
 Understand the trade-off before you turn it on. Restoring means the real value
 is written back into the response your agent receives, so it can end up wherever
 that agent puts the reply: a terminal scrollback, a log file, a file it edits.
 The vault is per-request, so a model can only ever get back a value that was in
 that same request, but on this path the secret does reach your disk again.
 Leave it off if what you want is for the value never to reappear at all.
-The reply is held until it is complete, then restored, so a streamed answer
-reaches the agent all at once. A placeholder cut across streamed deltas is
-restored (tested on the Anthropic, OpenAI chat and OpenAI responses stream
-formats with a stand-in server, not with a live model).
+A streamed reply streams as before: each value comes back as soon as its
+placeholder is complete, and only the few characters that could still be the
+start of one are held back, even when the model splits a placeholder across
+deltas. This works for Anthropic, OpenAI (chat and responses) and Gemini streams,
+in the text and in tool-call arguments. The same value gets the same placeholder
+throughout a request, so the model can tell that two of them are one key.
 
 Works with any agent that lets you set its API base URL. The proxy is tested
 with clients that speak the Anthropic, OpenAI (chat and responses) and Gemini
-request formats, and through `contextia run`. Claude Code, Cursor, Windsurf and
-aider are expected to work wherever they accept a base URL override, but they
-have not been run against it here. Either use `contextia run -- <agent>` (it
-wires everything up), or point the agent's base URL at the proxy manually.
+request formats, through `contextia run`, and with Claude Code against the live
+API (`--reversible` included: the API saw only placeholders, the files Claude
+Code wrote held the real values). Cursor, Windsurf and aider are expected to
+work wherever they accept a base URL override, but they have not been run
+against it here. Either use `contextia run -- <agent>` (it wires everything up),
+or point the agent's base URL at the proxy manually.
+
+## Coding agents and editors
+
+A coding agent that reads `.env` sends what is in it to the model. One command adds a local
+hook to the agent: each prompt, each file it reads and each command it runs (`cat .env`
+included) is checked on your machine first, and one that holds a secret is stopped with the
+kind of secret and the line, never the value.
+
+```bash
+contextia install claude      # or: cursor, windsurf, gemini, copilot, codex
+contextia install --list      # what is installed, and where
+```
+
+![Claude Code asked to read .env, stopped by the hook](docs/media/cli-agent.gif)
+
+`--project` limits it to the repository you are in, and `contextia uninstall <tool>` takes out
+only Contextia's entries. To let an agent read one file anyway, add its path to
+`.contextiaignore` at the top of the repository. The hook stops the agent from writing that
+file, from changing its own hook settings and from uninstalling Contextia, by the direct ways;
+a program written to build those names at run time can still get past it, which is why a
+team should lock the hooks in managed settings ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+Keys printed in provider documentation (AWS's `AKIAIOSFODNN7EXAMPLE`) do not stop a read.
+What each tool can block, and what a hook cannot see (a script that opens the file itself, for one):
+[docs/AGENTS.md](docs/AGENTS.md).
 
 ## Pre-commit and CI
 
@@ -74,7 +120,7 @@ Stop a commit that adds a secret, with [pre-commit](https://pre-commit.com). In
 ```yaml
 repos:
   - repo: https://github.com/sbr0nch/contextia
-    rev: v2.3.0
+    rev: v2.4.0
     hooks:
       - id: contextia          # needs Node 20+; fetches the CLI with npx once
       # - id: contextia-system # or: the contextia you installed with npm i -g
@@ -90,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: sbr0nch/contextia@v2.3.0
+      - uses: sbr0nch/contextia@v2.4.0
         # with:
         #   paths: src config   # default: the files the push or pull request changed
         #   all: true           # also personal data (emails, IBANs, phone numbers)
@@ -104,7 +150,16 @@ Live detection in the chat composer on **ChatGPT, Claude, Gemini, Google AI
 Studio, Microsoft Copilot, Perplexity and DeepSeek**: findings are underlined
 inline, with Redact / Allow once / Allow all / Allow pattern, and modes for Warn,
 Auto-redact, Block, or Off. Microsoft 365 Copilot and any other AI site can be added in one click
-in its settings. Every setting can be set and locked by your organization's browser policy
+in its settings, and Mistral, Grok, Poe, Meta AI, Qwen and Kimi are suggested there.
+
+Files are checked too: a text file you pick, drop or paste into a chat (a `.env`, a log, a
+config, a key) is read on your machine before the site gets it. If it holds a secret you choose:
+attach a redacted copy (same name, format and encoding, only the values replaced), attach it
+anyway, or leave it out. Images, PDFs and other binary files pass untouched.
+
+![A .env attached to a chat, held, and attached as a redacted copy](docs/media/ext-files.gif)
+
+Every setting can be set and locked by your organization's browser policy
 ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)). Build it from `packages/extension`
 (`npm run build`) and load `dist/` unpacked, or install from the browser stores.
 
@@ -123,9 +178,11 @@ proxy, nothing to install but the plugin itself (the engine is bundled):
 available; see [`plugins/contextia`](plugins/contextia) for the
 `.claude/settings.json` route.
 
-It runs on `UserPromptSubmit` and stops the prompt if a secret is detected.
-Hooks can't rewrite text, so this **blocks**. For redaction use the proxy
-(`contextia run -- claude`). See [`plugins/contextia`](plugins/contextia).
+It stops a prompt that contains a secret, or names a file that does (`@.env`), and it stops
+Claude from reading, searching or editing such a file. Hooks can't rewrite text, so this
+**blocks**. For redaction use the proxy (`contextia run -- claude`). See
+[`plugins/contextia`](plugins/contextia), and [Coding agents and editors](#coding-agents-and-editors)
+for the same checks in other tools.
 
 ## What it detects
 
@@ -149,7 +206,8 @@ the caveats, what each one missed, and how to run it yourself.
 By default the browser extension makes zero network requests; it can optionally
 mirror catch **counts** (never the secret) to a **loopback** dashboard on your own
 device, and nowhere else. The proxy only forwards your agent's own request to the
-LLM API it was already calling. A local detections log never stores the matched
+LLM API it was already calling. `scan --verify`, only when you ask for it, sends each key to the
+provider that issued it and nowhere else. A local detections log never stores the matched
 secret value. Full policy: [`PRIVACY.md`](./PRIVACY.md).
 
 ## Architecture

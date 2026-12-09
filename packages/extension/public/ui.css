@@ -118,6 +118,28 @@ textarea:disabled, input[type="text"]:disabled { background: var(--panel-2); cur
 .cx-site { font: 12px/1.3 var(--mono); border: 1px solid var(--line); padding: 3px 7px; }
 .cx-site-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font: 12px/1.3 var(--mono); }
 .cx-site-row button { margin-left: auto; padding: 4px 10px; font: 600 12px/1.3 ui-sans-serif, system-ui, sans-serif; }
+.cx-line-stack { display: block; }
+.cx-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cx-suggest .cx-chip { display: inline-flex; align-items: baseline; gap: 7px; }
+.cx-suggest-host { font: 400 11px/1.3 var(--mono); color: var(--muted); }
+.cx-suggest .cx-chip:hover .cx-suggest-host { color: var(--ink); }
 .cx-add { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
 .cx-add input { flex: 1; min-width: 0; }
 .cx-add button { white-space: nowrap; }
+
+/* welcome page */
+.cx-lede { font-size: 17px; font-weight: 700; line-height: 1.35; margin: 0 0 6px; }
+.cx-lede-2 { color: var(--muted); margin: 0 0 22px; }
+.cx-try-out { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); min-height: 22px; }
+.cx-try-count { font: 700 11px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.cx-try-count::before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--acid); border: 1px solid var(--ink); margin-right: 7px; }
+.cx-try-clean { color: var(--ever); font-weight: 600; }
+.cx-try-mask { font: 12px/1.3 var(--mono); color: var(--muted); text-align: right; }
+.cx-try-sub { color: var(--muted); font-size: 12px; margin: 12px 0 6px; }
+.cx-pre { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; max-height: 180px; overflow: auto; }
+.cx-link { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.cx-link:hover { background: var(--acid); }
+.cx-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cx-list { margin: 0; padding-left: 18px; }
+.cx-list li { margin: 0 0 8px; }
+.cx-cmd { display: inline-block; font: 12px/1.4 var(--mono); background: var(--panel-2); border: 1px solid var(--line); padding: 1px 6px; word-break: break-all; }
