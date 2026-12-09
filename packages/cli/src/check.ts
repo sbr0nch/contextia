@@ -32,7 +32,8 @@ function shown(p: string, base: string[]): string {
   const root = base[0]
   if (root !== undefined && isAbsolute(p)) {
     const rel = relative(root, p)
-    if (rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)) return rel
+    // with / on Windows too, as in the .contextiaignore line the message suggests
+    if (rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)) return rel.split(sep).join('/')
   }
   return p
 }

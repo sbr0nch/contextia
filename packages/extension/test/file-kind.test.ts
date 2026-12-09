@@ -155,6 +155,24 @@ describe('decodeText and encodeText', () => {
     expect(roundTrip(Uint8Array.from({ length: 256 }, (_, i) => 255 - i)).same).toBe(true)
   })
 
+  it('reads bytes 0x80 to 0x9F as Windows-1252 has them, whatever the runtime decoder does', () => {
+    const row = decodeText(Uint8Array.from([0xff, ...Array.from({ length: 32 }, (_, i) => 0x80 + i)])).text.slice(1)
+    expect(row).toBe('\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178')
+    const rest = decodeText(Uint8Array.from({ length: 96 }, (_, i) => 0xa0 + i)).text
+    expect([...rest].map((c) => c.charCodeAt(0))).toEqual(Array.from({ length: 96 }, (_, i) => 0xa0 + i))
+  })
+
+  it('reads a long Windows-1252 file whole, across the decoder\'s chunks', () => {
+    const bytes = Uint8Array.from({ length: 20000 }, (_, i) => (i % 97 === 0 ? 0x80 : 0x41 + (i % 26)))
+    bytes[8191] = 0xe9
+    bytes[8192] = 0x80
+    const got = roundTrip(bytes)
+    expect(got.encoding).toBe('windows-1252')
+    expect(got.text.length).toBe(20000)
+    expect(got.text.slice(8191, 8193)).toBe('\u00e9\u20ac')
+    expect(got.same).toBe(true)
+  })
+
   it('falls back when a byte order mark promises UTF-16 the bytes do not hold', () => {
     const odd = roundTrip(Uint8Array.from([0xff, 0xfe, 0x41])) // odd length: not UTF-16
     expect(odd.encoding).toBe('windows-1252')

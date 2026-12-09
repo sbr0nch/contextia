@@ -2162,7 +2162,7 @@ function shown(p, base) {
   const root = base[0];
   if (root !== void 0 && isAbsolute2(p)) {
     const rel = relative3(root, p);
-    if (rel !== "" && !rel.startsWith("..") && !isAbsolute2(rel)) return rel;
+    if (rel !== "" && !rel.startsWith("..") && !isAbsolute2(rel)) return rel.split(sep4).join("/");
   }
   return p;
 }

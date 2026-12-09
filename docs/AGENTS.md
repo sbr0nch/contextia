@@ -44,8 +44,9 @@ from `npx`: its cache can be cleared, and install warns when it runs from there.
 the standalone binary (no Node.js), the hook names the binary alone, for example
 `'/home/me/.local/bin/contextia' hook cursor`.
 
-On Windows the command is a PowerShell call (`& 'C:\...\node.exe' 'C:\...\cli.js' hook cursor`),
-except for Claude Code, which starts `node.exe` directly with the script as an argument.
+On Windows the command is a PowerShell call (`& 'C:\...\node.exe' 'C:\...\cli.js' hook cursor;
+exit $LASTEXITCODE`: PowerShell would otherwise exit 1 whatever the hook's own code), except for
+Claude Code, which starts `node.exe` directly with the script as an argument.
 
 ## Claude Code
 

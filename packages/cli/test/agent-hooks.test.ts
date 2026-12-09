@@ -358,7 +358,7 @@ describe('hook gemini', () => {
 
   it('checks every file read_many_files names: paths, folders and globs, minus excludes', () => {
     const deny = (input: unknown) => hook('gemini', geminiTool('read_many_files', input))
-    expect(json(deny({ include: ['**/*.ts'] }))['reason']).toContain(join('src', 'token.ts'))
+    expect(json(deny({ include: ['**/*.ts'] }))['reason']).toContain('src/token.ts')
     expect(json(deny({ include: ['src/'] }))).toMatchObject({ decision: 'deny' })
     expect(json(deny({ include: ['src/token.ts', 'notes.md'] }))).toMatchObject({ decision: 'deny' })
     expect(deny({ include: ['*.md'] }).out).toBe('')

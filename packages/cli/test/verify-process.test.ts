@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 
 // The CLI as a process, with every way out of it watched: fetch, TCP and TLS sockets, DNS.
@@ -72,7 +72,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 function run(args: string[], env: Record<string, string> = {}): { status: number | null; out: string; err: string; log: string[] } {
   const log = join(dir, `log-${Math.random().toString(36).slice(2)}`)
-  const r = spawnSync(process.execPath, ['--import', spy, cli, ...args], {
+  const r = spawnSync(process.execPath, ['--import', pathToFileURL(spy).href, cli, ...args], {
     cwd: dir,
     encoding: 'utf8',
     input: '',

@@ -196,15 +196,32 @@ export function decodeText(bytes: Uint8Array): { text: string; encoding: Encodin
   }
   const bom = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : null
   const wide = bom ? tryDecode(bom) : null
-  return wide ?? tryDecode('utf-8') ?? { text: new TextDecoder('windows-1252').decode(bytes), encoding: 'windows-1252' }
+  return wide ?? tryDecode('utf-8') ?? { text: decode1252(bytes), encoding: 'windows-1252' }
 }
 
-// Windows-1252 as the WHATWG decoder reads it maps each of the 256 bytes to a different
-// character, so the table read back is exact.
+// Bytes 0x80 to 0x9F of Windows-1252 as the WHATWG Encoding Standard maps them; every other byte
+// is the code point of the same number. The five bytes with no character of their own map to
+// the C1 control of their number, so each of the 256 bytes is a different character and the
+// table read back is exact. Written out because Node's TextDecoder reads 'windows-1252' as
+// ISO-8859-1 in some versions (20.20 does), where 0x80 is not the euro sign.
+const CP1252_80_9F = [
+  0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f,
+  0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
+]
+
+function decode1252(bytes: Uint8Array): string {
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 8192) {
+    const units = Array.from(bytes.subarray(i, i + 8192), (b) => (b >= 0x80 && b < 0xa0 ? CP1252_80_9F[b - 0x80]! : b))
+    text += String.fromCharCode(...units)
+  }
+  return text
+}
+
 let cp1252: Map<number, number> | undefined
 function cp1252Bytes(): Map<number, number> {
   if (!cp1252) {
-    const all = new TextDecoder('windows-1252').decode(Uint8Array.from({ length: 256 }, (_, i) => i))
+    const all = decode1252(Uint8Array.from({ length: 256 }, (_, i) => i))
     cp1252 = new Map([...all].map((ch, i) => [ch.charCodeAt(0), i]))
   }
   return cp1252

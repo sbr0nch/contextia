@@ -83,9 +83,13 @@ function psQuote(s: string): string {
   return `'${s.replace(/'/g, "''")}'`
 }
 
-/** The command line for a shell: sh or bash, or PowerShell on Windows. */
+/**
+ * The command line for a shell: sh or bash, or PowerShell on Windows. PowerShell started with
+ * -Command exits 1 whatever code the program it ran exited with, and Windsurf blocks only on 2,
+ * so the line passes the program's own code on.
+ */
 export function commandLine(l: Launch, tool: Tool, platform: NodeJS.Platform): string {
-  if (platform === 'win32') return `& ${argvOf(l).map(psQuote).join(' ')} hook ${tool}`
+  if (platform === 'win32') return `& ${argvOf(l).map(psQuote).join(' ')} hook ${tool}; exit $LASTEXITCODE`
   return `${argvOf(l).map(posixQuote).join(' ')} hook ${tool}`
 }
 
@@ -174,7 +178,7 @@ export function isOurs(entry: unknown, tool: Tool, mine?: unknown): boolean {
   const parts = ['command', 'bash', 'powershell', 'commandWindows', 'exec'].map((k) => e[k]).filter((v): v is string => typeof v === 'string')
   if (Array.isArray(e['args'])) parts.push(...e['args'].filter((v): v is string => typeof v === 'string'))
   const text = parts.join(' ')
-  return /contextia/i.test(text) && new RegExp(`(^|[\\s'"])hook\\s+${tool}(['"\\s]|$)`).test(text)
+  return /contextia/i.test(text) && new RegExp(`(^|[\\s'"])hook\\s+${tool}(['"\\s;]|$)`).test(text)
 }
 
 export class ConfigError extends Error {}
