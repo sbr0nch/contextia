@@ -5,10 +5,9 @@ Contextia is a security tool, so we take reports seriously.
 ## Reporting a vulnerability
 
 Please **do not** open a public issue for security problems. Instead, use
-GitHub's private vulnerability reporting:
-
-- Go to the repository's **Security** tab → **Report a vulnerability**, or
-- email <sberlerch@gmail.com>.
+GitHub's private vulnerability reporting: the repository's **Security** tab →
+**Report a vulnerability**
+(<https://github.com/sbr0nch/contextia/security/advisories/new>).
 
 Include the affected surface (engine / CLI / proxy / extension), a description,
 and steps to reproduce. We aim to acknowledge within a few days.

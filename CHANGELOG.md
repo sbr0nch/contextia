@@ -4,8 +4,8 @@
 
 - Extension: its description is in English, Italian, Spanish, German and French, so the Chrome
   Web Store can show the listing in those languages.
-- Privacy policy: who is responsible and an email to reach them, how the website is hosted, and
-  your rights. Security and conduct reports can go to the same email.
+- Privacy policy: who is responsible and how to reach them on GitHub, how the website is hosted,
+  and your rights.
 
 ## v2.4.1
 
