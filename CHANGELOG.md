@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Extension: its description is in English, Italian, Spanish, German and French, so the Chrome
+  Web Store can show the listing in those languages.
+
 ## v2.4.1
 
 - Extension: in Auto-redact, a file with secrets was counted as redacted but not as caught,
