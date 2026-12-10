@@ -137,7 +137,9 @@ Processing Addendum, which includes the EU Standard Contractual Clauses. Legal
 basis: a legitimate interest in running a secure website (GDPR Art. 6(1)(f)).
 
 The site sets no cookies, stores nothing in your browser, runs no analytics and
-loads nothing from other sites.
+loads nothing from other sites. Once an hour the site's server, not your browser,
+asks sentrikat.com for the latest vulnerability scan of Contextia's code; nothing
+about you is sent.
 
 When you install Contextia from the Chrome Web Store, Firefox Add-ons, npm or
 GitHub, those services handle your download under their own privacy policies.
