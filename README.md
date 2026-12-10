@@ -4,14 +4,28 @@
 
 # Contextia
 
-**Keep secrets out of AI.** Contextia catches API keys, tokens, private keys and
-other credentials *before* they reach an AI assistant, in your terminal and in
-your browser. Everything runs on-device.
+**Keep API keys and passwords out of AI chats.** Contextia notices a secret in what you are
+about to send to ChatGPT, Claude, Gemini and other assistants, before you send it, and replaces
+it with a placeholder in one click. It runs on your device: free, open source, no account.
+
+**Install:** [Chrome, Edge, Brave](https://chromewebstore.google.com/detail/contextia/kldddgogldmgapnfhhffdmlooaghmfha) · [Firefox](https://addons.mozilla.org/firefox/addon/contextia/) ·
+[terminal and coding agents](#terminal-cli--ai-dlp-proxy) · [contextia.dev](https://contextia.dev)
+
+![A key pasted into a chat is underlined and replaced by a placeholder; a .env attached to the chat goes in as a redacted copy](docs/media/ext-demo.gif)
 
 [![CI](https://github.com/sbr0nch/contextia/actions/workflows/ci.yml/badge.svg)](https://github.com/sbr0nch/contextia/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@sbr0nch/contextia?label=%40sbr0nch%2Fcontextia)](https://www.npmjs.com/package/@sbr0nch/contextia)
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kldddgogldmgapnfhhffdmlooaghmfha?label=Chrome)](https://chromewebstore.google.com/detail/contextia/kldddgogldmgapnfhhffdmlooaghmfha)
+[![Firefox Add-ons](https://img.shields.io/amo/v/contextia?label=Firefox)](https://addons.mozilla.org/firefox/addon/contextia/)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](./LICENSE)
 [![on-device](https://img.shields.io/badge/data-never%20leaves%20device-00D084)](#privacy)
+
+| Where | What it does | Get it |
+|---|---|---|
+| ChatGPT, Claude, Gemini, AI Studio, Copilot, Perplexity, DeepSeek, and any chat site you add | Underlines a secret as you type or paste, checks the files you attach, redacts in one click | [Chrome](https://chromewebstore.google.com/detail/contextia/kldddgogldmgapnfhhffdmlooaghmfha), [Firefox](https://addons.mozilla.org/firefox/addon/contextia/) |
+| Your terminal and CI | Scans files and diffs, as a pre-commit hook or a GitHub Action | `npm i -g @sbr0nch/contextia` |
+| Claude Code, Cursor, Windsurf, Gemini CLI, Copilot, Codex | Stops a prompt, a file read or a command that holds a secret | `contextia install claude` |
+| Any agent that talks to an LLM API | A local proxy that redacts the request before it leaves your machine | `contextia proxy` |
 
 > A safety net, not a guarantee. Detection is rule-based and can miss things, so
 > treat it as a guardrail, not proof that a paste is clean.
@@ -159,9 +173,10 @@ anyway, or leave it out. Images, PDFs and other binary files pass untouched.
 
 ![A .env attached to a chat, held, and attached as a redacted copy](docs/media/ext-files.gif)
 
-Every setting can be set and locked by your organization's browser policy
-([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)). Build it from `packages/extension`
-(`npm run build`) and load `dist/` unpacked, or install from the browser stores.
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/contextia/kldddgogldmgapnfhhffdmlooaghmfha) (Chrome, Edge, Brave) or
+[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/contextia/). Every setting can be set and locked by your organization's browser
+policy ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)). To build it yourself: `npm run build` in
+`packages/extension`, then load `dist/` unpacked.
 
 ## Claude Code plugin
 

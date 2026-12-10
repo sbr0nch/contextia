@@ -8,7 +8,7 @@ Please **do not** open a public issue for security problems. Instead, use
 GitHub's private vulnerability reporting:
 
 - Go to the repository's **Security** tab → **Report a vulnerability**, or
-- email the maintainer (see the GitHub profile).
+- email <sberlerch@gmail.com>.
 
 Include the affected surface (engine / CLI / proxy / extension), a description,
 and steps to reproduce. We aim to acknowledge within a few days.
