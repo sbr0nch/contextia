@@ -124,10 +124,20 @@ describe('with --verify, one fetch per key, each to its own provider', () => {
     expect(r.status).toBe(1)
   })
 
-  it('help documents --verify and --only-live', () => {
-    const r = run(['help'])
+  it('help documents --verify, and help all --only-live', () => {
+    expect(run(['help']).out).toMatch(/--verify/)
+    const r = run(['help', 'all'])
     expect(r.out).toMatch(/--verify/)
     expect(r.out).toMatch(/--only-live/)
+  })
+
+  it('the short help fits a screen and points to help all', () => {
+    const r = run(['help'])
+    expect(r.status).toBe(0)
+    expect(r.out.split('\n').length).toBeLessThan(24)
+    expect(r.out).toMatch(/contextia install /)
+    expect(r.out).toMatch(/contextia help all/)
+    expect(r.out).not.toMatch(/--reversible|hook <tool>/)
   })
 
   it.each([['proxy', '--help'], ['run', '-h'], ['scan', '--help']])('%s %s prints the help and starts nothing', (cmd, flag) => {

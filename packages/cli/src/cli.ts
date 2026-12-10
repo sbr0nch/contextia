@@ -491,21 +491,45 @@ async function cmdInstall(action: 'install' | 'uninstall'): Promise<void> {
   process.exitCode = runInstall(action, argv.slice(1))
 }
 
-const AGENT_HELP = `  hook <tool>          Run by a coding agent before a prompt, file read or command:
-                       blocks it when it holds a secret. Tools: claude, cursor,
-                       windsurf, gemini, copilot, codex
-  install <tool>       Add that hook to the tool's settings (user level; --project
-                       for this repository only; --list shows what is where)
-  uninstall <tool>     Remove Contextia's hook from the tool's settings
+const AGENT_HELP = `  install [tool...]    Add Contextia's hook to every coding agent found on this
+                       computer, or to the tools named: claude, cursor,
+                       windsurf, gemini, copilot, codex (--project for this
+                       repository only; --list shows what is where)
+  uninstall [tool...]  Take the hook out again: wherever it is, or from the
+                       tools named
+  hook <tool>          What an agent runs before a prompt, file read or
+                       command; you never type it. Blocks a secret
 `
 
 const AGENT_EXAMPLES = `
   # Coding agents: check prompts and the files they read (see docs/AGENTS.md)
-  contextia install claude                          # or cursor, windsurf, gemini, copilot, codex
+  contextia install                                 # every agent on this computer
+  contextia install cursor                          # or name one
   contextia install --list                          # what is installed where
 `
 
 // ---- end of coding agents ------------------------------------------------------------------
+
+// What most people need. Everything else is in `contextia help all`.
+function cmdShortHelp(): void {
+  process.stdout.write(`contextia ${__CONTEXTIA_VERSION__}: keep secrets out of AI, from the terminal
+
+Coding agents (Claude Code, Cursor, Windsurf, Gemini CLI, Copilot, Codex):
+  contextia install            Check every prompt, file read and command of the
+                               agents on this computer. Run it once; that's all.
+  contextia install --list     What is installed where
+  contextia uninstall          Take it out again
+
+Files and text:
+  contextia scan [files...]    Find secrets (or pipe text in); exits 1 if any
+  contextia scan --verify .    ...and ask each key's provider if it still works
+  contextia redact <file>      Print it with secrets replaced by placeholders
+
+Everything runs on your computer and sends nothing, except scan --verify.
+
+More commands (run, proxy, report, list) and every option: contextia help all
+`)
+}
 
 function cmdHelp(): void {
   process.stdout.write(`contextia ${__CONTEXTIA_VERSION__}: keep secrets out of AI, from the terminal
@@ -524,7 +548,7 @@ Commands:
                        redacted or sent anyway, by detector and site
   list                 List the available detectors
 ${AGENT_HELP}  version              Print the version
-  help                 Show this help
+  help [all]           The short help, or this one
 
 Options:
   --all                Also enable the warning detectors (off by default)
@@ -588,7 +612,9 @@ const wantsHelp = !['hook', 'install', 'uninstall'].includes(command) && (own.in
 if (command === 'version' || flags.has('--version') || argv.includes('-v')) {
   cmdVersion()
 } else if (wantsHelp) {
-  cmdHelp()
+  // `contextia scan --help` wants the options; a bare `contextia --help` the short version.
+  if (['scan', 'redact', 'proxy', 'run', 'report', 'list'].includes(command)) cmdHelp()
+  else cmdShortHelp()
 } else {
   switch (command) {
     case 'scan':
@@ -628,7 +654,8 @@ if (command === 'version' || flags.has('--version') || argv.includes('-v')) {
     case 'help':
     case '--help':
     case '-h':
-      cmdHelp()
+      if (argv[1] === 'all') cmdHelp()
+      else cmdShortHelp()
       break
     default:
       // Help for a typo would exit 0, and in a pre-commit hook that reads as clean.

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TOOLS, type Tool } from '../src/agents.js'
-import { commandLine, configPath, install, isOurs, layout, list, runInstall, uninstall, type Env, type Launch } from '../src/install.js'
+import { commandLine, configPath, detect, install, isOurs, layout, list, runInstall, toolHome, uninstall, type Env, type Launch } from '../src/install.js'
 import { AWS_KEY, buildCli, removeDir, runCli, tempDir } from './agent-helpers.js'
 
 // `contextia install` and `uninstall` edit files that belong to other tools and hold other
@@ -280,6 +280,75 @@ describe('install --list', () => {
   })
 })
 
+describe('install with no tool: the agents on this computer', () => {
+  it('finds a tool by the folder it keeps in the home folder, Copilot also by its VS Code extension', () => {
+    expect(detect(env)).toEqual([])
+    mkdirSync(join(home, '.claude'))
+    mkdirSync(join(home, '.codeium', 'windsurf'), { recursive: true })
+    mkdirSync(join(home, '.codeium', 'other'), { recursive: true }) // another Codeium product is not Windsurf
+    expect(detect(env)).toEqual(['claude', 'windsurf'])
+    mkdirSync(join(home, '.vscode', 'extensions', 'github.copilot-chat-0.30.1'), { recursive: true })
+    expect(detect(env)).toEqual(['claude', 'windsurf', 'copilot'])
+  })
+
+  it('reads COPILOT_HOME and CODEX_HOME when they are set', () => {
+    const elsewhere = tempDir('codex-home')
+    const e: Env = { ...env, vars: { CODEX_HOME: elsewhere } }
+    expect(toolHome('codex', e)).toBe(elsewhere)
+    expect(detect(e)).toEqual(['codex'])
+    expect(detect(env)).toEqual([])
+    removeDir(elsewhere)
+  })
+
+  it('installs for every agent found, one line each, and names the ones not found', () => {
+    mkdirSync(join(home, '.claude'))
+    mkdirSync(join(home, '.codex'))
+    const c = capture()
+    expect(runInstall('install', [], c.io, env, LAUNCH)).toBe(0)
+    const text = c.out.join('')
+    expect(text).toContain(`Claude Code   ${join('~', '.claude', 'settings.json')}`)
+    expect(text).toContain(`Codex         ${join('~', '.codex', 'hooks.json')}`)
+    expect(text).toContain('/hooks') // Codex's next step
+    expect(text).toContain('Not found on this computer: Cursor, Windsurf, Gemini CLI, GitHub Copilot.')
+    expect(list(LAUNCH, env).map((i) => i.tool)).toEqual(['claude', 'codex'])
+    expect(existsSync(join(home, '.cursor'))).toBe(false) // nothing written for a tool that is not there
+    const again = capture()
+    expect(runInstall('install', [], again.io, env, LAUNCH)).toBe(0)
+    expect(again.out.join('')).toContain('(already there)')
+  })
+
+  it('exits 1 and says how to name a tool when no agent is found', () => {
+    const c = capture()
+    expect(runInstall('install', [], c.io, env, LAUNCH)).toBe(1)
+    expect(c.err.join('')).toContain('contextia install claude')
+    expect(c.out.join('')).toBe('')
+  })
+
+  it('keeps installing the others when one file is refused', () => {
+    mkdirSync(join(home, '.gemini'))
+    writeFileSync(join(home, '.gemini', 'settings.json'), '{bad')
+    mkdirSync(join(home, '.claude'))
+    const c = capture()
+    expect(runInstall('install', [], c.io, env, LAUNCH)).toBe(2)
+    expect(c.err.join('')).toContain('not valid JSON')
+    expect(existsSync(join(home, '.claude', 'settings.json'))).toBe(true)
+  })
+
+  it('uninstall with no tool removes the hook wherever it is at that level, and only there', () => {
+    expect(runInstall('install', ['claude', 'cursor'], capture().io, env, LAUNCH)).toBe(0)
+    expect(runInstall('install', ['gemini', '--project'], capture().io, env, LAUNCH)).toBe(0)
+    const c = capture()
+    expect(runInstall('uninstall', [], c.io, env, LAUNCH)).toBe(0)
+    expect(c.out.join('')).toMatch(/claude: [\s\S]*cursor: /)
+    expect(list(LAUNCH, env).map((i) => `${i.tool} ${i.scope}`)).toEqual(['gemini project'])
+    expect(runInstall('uninstall', ['--project'], capture().io, env, LAUNCH)).toBe(0)
+    expect(list(LAUNCH, env)).toEqual([])
+    const none = capture()
+    expect(runInstall('uninstall', [], none.io, env, LAUNCH)).toBe(0)
+    expect(none.out.join('')).toContain('not installed for any tool')
+  })
+})
+
 describe('runInstall', () => {
   it('prints which file changed and what was added, and the next step for the tool', () => {
     const c = capture()
@@ -315,8 +384,8 @@ describe('runInstall', () => {
     expect(c.err.join('')).toContain('npx')
   })
 
-  it('exits 2 with the usage for no tool, an unknown tool or option, and on a file it refuses', () => {
-    for (const args of [[], ['vim'], ['claude', '--global']]) {
+  it('exits 2 with the usage for an unknown tool or option, for --project with no tool, and on a file it refuses', () => {
+    for (const args of [['vim'], ['claude', '--global'], ['--project']]) {
       const c = capture()
       expect(runInstall('install', args, c.io, env, LAUNCH), args.join(' ')).toBe(2)
       expect(c.err.join('')).toContain('Usage')
