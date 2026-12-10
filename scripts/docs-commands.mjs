@@ -228,7 +228,8 @@ try {
 
   check('version and help answer', () => {
     assert(run(['version']).code === 0, 'version failed')
-    assert(/Usage:/.test(run(['help']).stdout), 'help printed no usage')
+    assert(/contextia install /.test(run(['help']).stdout), 'help printed no commands')
+    assert(/Usage:/.test(run(['help', 'all']).stdout), 'help all printed no usage')
   })
 
   check('an invalid --mode is refused with exit 2', () => {
@@ -344,7 +345,7 @@ try {
     assert(/unknown command/i.test(typo.stderr ?? ''), 'no message about the unknown command')
     for (const args of [[], ['help'], ['--help'], ['-h']]) {
       const h = run(args)
-      assert(h.code === 0 && /Usage:/.test(h.stdout), `help via [${args.join(' ')}] exited ${h.code}`)
+      assert(h.code === 0 && /contextia help all/.test(h.stdout), `help via [${args.join(' ')}] exited ${h.code}`)
     }
   })
 
@@ -430,9 +431,11 @@ try {
   }
   const agentTools = ['claude', 'cursor', 'windsurf', 'gemini', 'copilot', 'codex']
 
-  check('--help lists hook, install and uninstall', () => {
+  check('--help leads with install, and help all lists hook, install and uninstall', () => {
     const help = run(['--help']).stdout
-    for (const c of ['hook <tool>', 'install <tool>', 'uninstall <tool>', 'install --list']) assert(help.includes(c), `--help lacks ${c}`)
+    for (const c of ['contextia install ', 'contextia install --list', 'contextia uninstall', 'contextia help all']) assert(help.includes(c), `--help lacks ${c}`)
+    const all = run(['help', 'all']).stdout
+    for (const c of ['hook <tool>', 'install [tool...]', 'uninstall [tool...]', 'install --list']) assert(all.includes(c), `help all lacks ${c}`)
   })
   check('install <tool> writes each tool, a second run changes nothing, --list shows them', () => {
     for (const tool of agentTools) {

@@ -8,7 +8,7 @@ rejects a description it reads as keyword stuffing).
 of the page: pick the language, paste the summary and the description, save. Works today.
 
 **Chrome Web Store.** The *Store listing* tab offers one language for each `_locales` folder in
-the uploaded package. The package has those folders from the release after 2.4.1; once it is
+the uploaded package. The package has those folders from 2.4.2 on; once it is
 uploaded, pick each language in the menu at the top of the tab and paste the description. The
 summary comes from the package itself.
 

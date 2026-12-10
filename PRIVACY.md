@@ -146,15 +146,18 @@ GitHub, those services handle your download under their own privacy policies.
 
 ## Who is responsible
 
-Contextia is written and maintained by Denis Sota, in Switzerland. Contact:
-<sberlerch@gmail.com>.
+Contextia is written and maintained by Denis Sota, in Switzerland. Contact him
+on GitHub: open an issue, or, for anything you would rather keep private, send a
+private report from the repository's Security tab
+(<https://github.com/sbr0nch/contextia/security/advisories/new>).
 
 ## Your rights
 
 You can ask what is held about you, and ask for it to be corrected or deleted, or
 object to it. For the extension and the command-line tool the answer is nothing,
 because nothing is sent; for the website, at most a line in Vercel's logs, kept for
-a short time. Write to <sberlerch@gmail.com>. You can also complain to a data
+a short time. Ask through the private report in the repository's Security tab
+(<https://github.com/sbr0nch/contextia/security/advisories/new>). You can also complain to a data
 protection authority: in Switzerland the Federal Data Protection and Information
 Commissioner (FDPIC), in the EU the authority of the country you live in.
 
@@ -165,6 +168,7 @@ and on contextia.dev/privacy with a new "Last updated" date.
 
 ## Contact
 
-Privacy questions: <sberlerch@gmail.com>. Bugs and requests: open an issue at
-<https://github.com/sbr0nch/contextia/issues>. Security problems: see
-[SECURITY.md](SECURITY.md).
+Bugs and requests: open an issue at <https://github.com/sbr0nch/contextia/issues>.
+Privacy questions and anything else you would rather not post in public: the
+private report in the repository's Security tab
+(<https://github.com/sbr0nch/contextia/security/advisories/new>). Security problems: see [SECURITY.md](SECURITY.md).

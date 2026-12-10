@@ -52,7 +52,7 @@ written in it is blocked whatever the list says.
 A hook sees the command, not what it prints: a program that reads the file
 itself (a script, `python -c`, `git show`) is not stopped. Searches across a
 whole folder are not checked either. See [docs/AGENTS.md](../../docs/AGENTS.md)
-for the full list, and for `contextia install claude`, which sets up the same
+for the full list, and for `contextia install`, which sets up the same
 checks from the CLI (plus MCP calls with a secret written in them). Use one or
 the other, not both.
 

@@ -9,7 +9,7 @@ about to send to ChatGPT, Claude, Gemini and other assistants, before you send i
 it with a placeholder in one click. It runs on your device: free, open source, no account.
 
 **Install:** [Chrome, Edge, Brave](https://chromewebstore.google.com/detail/contextia/kldddgogldmgapnfhhffdmlooaghmfha) · [Firefox](https://addons.mozilla.org/firefox/addon/contextia/) ·
-[terminal and coding agents](#terminal-cli--ai-dlp-proxy) · [contextia.dev](https://contextia.dev)
+[coding agents and terminal](#coding-agents) · [contextia.dev](https://contextia.dev)
 
 ![A key pasted into a chat is underlined and replaced by a placeholder; a .env attached to the chat goes in as a redacted copy](docs/media/ext-demo.gif)
 
@@ -24,7 +24,7 @@ it with a placeholder in one click. It runs on your device: free, open source, n
 |---|---|---|
 | ChatGPT, Claude, Gemini, AI Studio, Copilot, Perplexity, DeepSeek, and any chat site you add | Underlines a secret as you type or paste, checks the files you attach, redacts in one click | [Chrome](https://chromewebstore.google.com/detail/contextia/kldddgogldmgapnfhhffdmlooaghmfha), [Firefox](https://addons.mozilla.org/firefox/addon/contextia/) |
 | Your terminal and CI | Scans files and diffs, as a pre-commit hook or a GitHub Action | `npm i -g @sbr0nch/contextia` |
-| Claude Code, Cursor, Windsurf, Gemini CLI, Copilot, Codex | Stops a prompt, a file read or a command that holds a secret | `contextia install claude` |
+| Claude Code, Cursor, Windsurf, Gemini CLI, Copilot, Codex | Stops a prompt, a file read or a command that holds a secret | `contextia install` |
 | Any agent that talks to an LLM API | A local proxy that redacts the request before it leaves your machine | `contextia proxy` |
 
 > A safety net, not a guarantee. Detection is rule-based and can miss things, so
@@ -32,13 +32,36 @@ it with a placeholder in one click. It runs on your device: free, open source, n
 
 ---
 
-## Terminal (CLI + AI-DLP proxy)
+## Coding agents
+
+Two commands, once:
 
 ```bash
 npm i -g @sbr0nch/contextia
+contextia install
 ```
 
-No Node.js? The release has a single-file `contextia` for Linux, macOS and Windows:
+`install` finds Claude Code, Cursor, Windsurf, Gemini CLI, GitHub Copilot and Codex on your
+computer and adds a local hook to each. From then on each prompt, each file the agent reads and
+each command it runs (`cat .env` included) is checked on your machine first, and one that holds
+a secret is stopped with the kind of secret and the line, never the value. A check takes about
+60 ms ([measured](docs/AGENTS.md#speed)); nothing else changes in how you work.
+
+![Claude Code asked to read .env, stopped by the hook](docs/media/cli-agent.gif)
+
+`contextia install --list` shows what is installed, and where. Name a tool to add only that
+one, even before it has run (`contextia install cursor`); `--project` limits it to the
+repository you are in. `contextia uninstall` takes out only Contextia's entries. To let an agent read one file anyway, add its path to
+`.contextiaignore` at the top of the repository. The hook stops the agent from writing that
+file, from changing its own hook settings and from uninstalling Contextia, by the direct ways;
+a program written to build those names at run time can still get past it, which is why a
+team should lock the hooks in managed settings ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+Keys printed in provider documentation (AWS's `AKIAIOSFODNN7EXAMPLE`) do not stop a read.
+What each tool can block, and what a hook cannot see (a script that opens the file itself, for one):
+[docs/AGENTS.md](docs/AGENTS.md).
+
+No Node.js? The release has a single-file `contextia` for Linux, macOS and Windows, and
+`contextia install` works the same from it:
 
 ```bash
 curl -fsSL https://github.com/sbr0nch/contextia/releases/latest/download/install.sh | sh
@@ -46,6 +69,8 @@ curl -fsSL https://github.com/sbr0nch/contextia/releases/latest/download/install
 
 (Windows: download `contextia-windows-x64.exe` from the
 [latest release](https://github.com/sbr0nch/contextia/releases/latest).)
+
+## Terminal: scan, redact, verify
 
 Scan files or a diff for secrets, with a plain-language reason for each hit:
 
@@ -58,7 +83,10 @@ only to its own provider. `--only-live` lists the live ones only.
 
 ![contextia scan --verify](docs/media/cli-verify.gif)
 
-Or run it as a **local proxy** between your AI agent and the LLM. It redacts (or
+## A local proxy for any agent
+
+A **local proxy** between your AI agent and the LLM is a second layer, for a team or for an
+agent without hooks. It redacts (or
 blocks) secrets before the request leaves your machine, and never sends anything
 anywhere else:
 
@@ -102,30 +130,6 @@ work wherever they accept a base URL override, but they have not been run
 against it here. Either use `contextia run -- <agent>` (it wires everything up),
 or point the agent's base URL at the proxy manually.
 
-## Coding agents and editors
-
-A coding agent that reads `.env` sends what is in it to the model. One command adds a local
-hook to the agent: each prompt, each file it reads and each command it runs (`cat .env`
-included) is checked on your machine first, and one that holds a secret is stopped with the
-kind of secret and the line, never the value.
-
-```bash
-contextia install claude      # or: cursor, windsurf, gemini, copilot, codex
-contextia install --list      # what is installed, and where
-```
-
-![Claude Code asked to read .env, stopped by the hook](docs/media/cli-agent.gif)
-
-`--project` limits it to the repository you are in, and `contextia uninstall <tool>` takes out
-only Contextia's entries. To let an agent read one file anyway, add its path to
-`.contextiaignore` at the top of the repository. The hook stops the agent from writing that
-file, from changing its own hook settings and from uninstalling Contextia, by the direct ways;
-a program written to build those names at run time can still get past it, which is why a
-team should lock the hooks in managed settings ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
-Keys printed in provider documentation (AWS's `AKIAIOSFODNN7EXAMPLE`) do not stop a read.
-What each tool can block, and what a hook cannot see (a script that opens the file itself, for one):
-[docs/AGENTS.md](docs/AGENTS.md).
-
 ## Pre-commit and CI
 
 Stop a commit that adds a secret, with [pre-commit](https://pre-commit.com). In
@@ -134,7 +138,7 @@ Stop a commit that adds a secret, with [pre-commit](https://pre-commit.com). In
 ```yaml
 repos:
   - repo: https://github.com/sbr0nch/contextia
-    rev: v2.4.1
+    rev: v2.4.2
     hooks:
       - id: contextia          # needs Node 20+; fetches the CLI with npx once
       # - id: contextia-system # or: the contextia you installed with npm i -g
@@ -150,7 +154,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: sbr0nch/contextia@v2.4.1
+      - uses: sbr0nch/contextia@v2.4.2
         # with:
         #   paths: src config   # default: the files the push or pull request changed
         #   all: true           # also personal data (emails, IBANs, phone numbers)
@@ -196,7 +200,7 @@ available; see [`plugins/contextia`](plugins/contextia) for the
 It stops a prompt that contains a secret, or names a file that does (`@.env`), and it stops
 Claude from reading, searching or editing such a file. Hooks can't rewrite text, so this
 **blocks**. For redaction use the proxy (`contextia run -- claude`). See
-[`plugins/contextia`](plugins/contextia), and [Coding agents and editors](#coding-agents-and-editors)
+[`plugins/contextia`](plugins/contextia), and [Coding agents](#coding-agents)
 for the same checks in other tools.
 
 ## What it detects

@@ -18,8 +18,8 @@ personal or political attacks, and publishing others' private information.
 
 ## Enforcement
 
-Instances of abusive or otherwise unacceptable behavior may be reported by
-email to <sberlerch@gmail.com>.
+Instances of abusive or otherwise unacceptable behavior may be reported
+privately through the repository's **Security** tab → **Report a vulnerability**.
 Maintainers will review and respond, and may remove, edit, or reject
 contributions that violate this Code of Conduct.
 

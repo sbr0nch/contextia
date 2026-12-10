@@ -1,6 +1,6 @@
 {
   "name": "@sbr0nch/contextia-extension",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "private": true,
   "description": "Contextia MV3 browser extension. Consumes @sbr0nch/contextia-engine.",
   "license": "Apache-2.0",

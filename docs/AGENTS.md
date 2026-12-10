@@ -6,21 +6,27 @@ JSON. When the prompt, the file or the command holds a secret, Contextia answers
 format and the action is stopped, with a message that names the kind of secret and the line,
 never the value. Everything runs on your computer; nothing is sent anywhere.
 
-`contextia install <tool>` writes the hook into the tool's settings, and `contextia uninstall
-<tool>` takes it out again. Tools: `claude` (Claude Code), `cursor`, `windsurf`, `gemini`
-(Gemini CLI), `copilot` (GitHub Copilot CLI, and the VS Code agent through the same files) and
-`codex` (OpenAI Codex).
+`contextia install` writes the hook into the settings of every coding agent that has run on
+this computer, and `contextia uninstall` takes it out again. Name tools to choose them
+yourself: `claude` (Claude Code), `cursor`, `windsurf`, `gemini` (Gemini CLI), `copilot`
+(GitHub Copilot CLI, and the VS Code agent through the same files) and `codex` (OpenAI Codex).
 
 ```bash
 npm install -g @sbr0nch/contextia
-contextia install claude                 # user level: every project
+contextia install                        # every agent found, user level: every project
+contextia install cursor                 # only that one, found or not
 contextia install cursor --project       # only the repository you are in
 contextia install --list                 # what is installed, and where
-contextia uninstall claude
+contextia uninstall                      # from every tool it is in (or name them)
 ```
 
 ## What install does
 
+- With no tool named, it looks for the folder each agent keeps in your home folder once it has
+  run: `~/.claude`, `~/.cursor`, `~/.codeium/windsurf`, `~/.gemini`, `~/.copilot` (or
+  `$COPILOT_HOME`, or a GitHub Copilot extension in VS Code) and `~/.codex` (or `$CODEX_HOME`).
+  It installs for each one it finds, at user level, and names the ones it did not find. With
+  `--project`, name the tools.
 - It edits one JSON file per tool, at user level by default, or in the current repository with
   `--project` (the folder with `.git` above where you are, or the current folder).
 - It keeps everything else in the file: other settings, other hooks, their order. It adds one

@@ -1,6 +1,6 @@
 // `contextia install <tool>` and `contextia uninstall <tool>`: write and remove the hook
 // configuration that makes a coding agent run `contextia hook <tool>`.
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { isTool, TOOLS, type Tool } from './agents.js'
@@ -73,6 +73,51 @@ export function configPath(tool: Tool, scope: Scope, env: Env): string {
     case 'codex':
       return user ? join(env.vars['CODEX_HOME'] || join(root, '.codex'), 'hooks.json') : join(root, '.codex', 'hooks.json')
   }
+}
+
+/** What each tool is called, for people. */
+export const NAMES: Record<Tool, string> = {
+  claude: 'Claude Code',
+  cursor: 'Cursor',
+  windsurf: 'Windsurf',
+  gemini: 'Gemini CLI',
+  copilot: 'GitHub Copilot',
+  codex: 'Codex',
+}
+
+/** The folder a tool creates in the home folder the first time it runs on this computer. */
+export function toolHome(tool: Tool, env: Env): string {
+  switch (tool) {
+    case 'claude':
+      return join(env.home, '.claude')
+    case 'cursor':
+      return join(env.home, '.cursor')
+    case 'windsurf':
+      return join(env.home, '.codeium', 'windsurf')
+    case 'gemini':
+      return join(env.home, '.gemini')
+    case 'copilot':
+      return env.vars['COPILOT_HOME'] || join(env.home, '.copilot')
+    case 'codex':
+      return env.vars['CODEX_HOME'] || join(env.home, '.codex')
+  }
+}
+
+/** Whether VS Code (or its Insiders build) has a GitHub Copilot extension: its agent reads the same hook files. */
+function vscodeCopilot(home: string): boolean {
+  for (const dir of ['.vscode', '.vscode-insiders']) {
+    try {
+      if (readdirSync(join(home, dir, 'extensions')).some((e) => e.toLowerCase().startsWith('github.copilot'))) return true
+    } catch {
+      // no such folder
+    }
+  }
+  return false
+}
+
+/** The tools that have run on this computer, found by the folder each keeps in the home folder. */
+export function detect(env: Env): Tool[] {
+  return TOOLS.filter((t) => existsSync(toolHome(t, env)) || (t === 'copilot' && vscodeCopilot(env.home)))
 }
 
 function posixQuote(s: string): string {
@@ -399,9 +444,11 @@ const NOTES: Record<Tool, string[]> = {
 
 function usage(): string {
   return (
-    `Usage: contextia install <tool>... [--project]\n` +
-    `       contextia uninstall <tool>... [--project]\n` +
+    `Usage: contextia install              every coding agent found on this computer\n` +
+    `       contextia install <tool>...    only these, found or not\n` +
+    `       contextia install <tool>... --project\n` +
     `       contextia install --list\n` +
+    `       contextia uninstall [<tool>...] [--project]\n` +
     `Tools: ${TOOLS.join(', ')}\n`
   )
 }
@@ -419,7 +466,7 @@ export function runInstall(
   launch?: Launch,
 ): number {
   const flags = new Set(args.filter((a) => a.startsWith('-')))
-  const names = args.filter((a) => !a.startsWith('-'))
+  let names = args.filter((a) => !a.startsWith('-'))
   const known = new Set(['--project', '--list', '--help', '-h'])
   const unknown = [...flags].filter((f) => !known.has(f))
   if (flags.has('--help') || flags.has('-h')) {
@@ -453,12 +500,36 @@ export function runInstall(
     }
     return broken ? 1 : 0
   }
-  if (names.length === 0 || !names.every((n) => isTool(n))) {
-    const bad = names.filter((n) => !isTool(n))
-    io.err(`${bad.length > 0 ? `contextia: unknown tool ${bad.join(', ')}\n` : ''}${usage()}`)
+  const bad = names.filter((n) => !isTool(n))
+  if (bad.length > 0) {
+    io.err(`contextia: unknown tool ${bad.join(', ')}\n${usage()}`)
     return 2
   }
   const scope: Scope = flags.has('--project') ? 'project' : 'user'
+  // With no tool named: install for every agent on this computer, uninstall wherever it is.
+  const auto = names.length === 0
+  if (auto && action === 'install') {
+    if (scope === 'project') {
+      io.err(`contextia: with --project, name the tools, for example: contextia install claude --project\n${usage()}`)
+      return 2
+    }
+    names = detect(env)
+    if (names.length === 0) {
+      io.err(
+        `contextia: none of ${TOOLS.map((t) => NAMES[t]).join(', ')} has run on this computer ` +
+          `(each keeps a folder in ${env.home}). If you use one, name it: contextia install claude\n`,
+      )
+      return 1
+    }
+  }
+  if (auto && action === 'uninstall') {
+    names = [...new Set(list(self, env).filter((i) => i.scope === scope).map((i) => i.tool))]
+    if (names.length === 0) {
+      io.out(`Contextia's hooks are not installed for any tool ${scope === 'project' ? `in ${projectRoot(env.cwd)}` : 'at user level'}; nothing changed.\n`)
+      return 0
+    }
+  }
+  if (auto && action === 'install') return installFound(names as Tool[], io, env, self)
   if (action === 'install' && self.script.split(/[\\/]/).includes('_npx')) {
     io.err(
       `contextia: this copy runs from npx's cache, which npm can clear at any time, and the hook names its path. ` +
@@ -499,6 +570,36 @@ export function runInstall(
       code = 2
     }
   }
+  return code
+}
+
+/** `contextia install` with no tool: one line per agent found, and what was not found. */
+function installFound(tools: Tool[], io: { out: (s: string) => void; err: (s: string) => void }, env: Env, self: Launch): number {
+  if (self.script.split(/[\\/]/).includes('_npx')) {
+    io.err(
+      `contextia: this copy runs from npx's cache, which npm can clear at any time, and the hook names its path. ` +
+        `Install it for good first (npm install -g @sbr0nch/contextia), then run 'contextia install' again.\n`,
+    )
+  }
+  const width = Math.max(...tools.map((t) => NAMES[t].length)) + 3
+  let code = 0
+  io.out(`Contextia now checks the prompts, file reads and commands of:\n`)
+  for (const tool of tools) {
+    try {
+      const c = install(tool, 'user', self, env)
+      io.out(`  ${NAMES[tool].padEnd(width)}${show(c.file, env)}${c.unchanged ? ' (already there)' : ''}\n`)
+      if (!c.unchanged) for (const n of NOTES[tool]) io.out(`  ${' '.repeat(width)}${n}\n`)
+    } catch (e) {
+      if (!(e instanceof ConfigError)) throw e
+      io.err(`contextia: ${e.message}\n`)
+      code = 2
+    }
+  }
+  const missing = TOOLS.filter((t) => !tools.includes(t))
+  if (missing.length > 0) {
+    io.out(`Not found on this computer: ${missing.map((t) => NAMES[t]).join(', ')}. To add one anyway: contextia install <tool>\n`)
+  }
+  io.out(`The details, and the hook each one runs: contextia install --list\n`)
   return code
 }
 
