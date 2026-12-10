@@ -62,7 +62,8 @@ try {
     assert(r.err === '', `stderr: ${r.err}`)
   })
   await check('help and list answer', () => {
-    assert(/Usage:/.test(run(['help']).out), 'help printed no usage')
+    assert(/contextia install /.test(run(['help']).out), 'help printed no install command')
+    assert(/Usage:/.test(run(['help', 'all']).out), 'help all printed no usage')
     assert(/aws_access_key_id/.test(run(['list']).out), 'list printed no detectors')
   })
   await check('scan finds a planted key and exits 1; a clean file exits 0', () => {
