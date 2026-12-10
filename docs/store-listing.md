@@ -63,7 +63,12 @@ Privacy by construction:
 Contextia is a safety net, not a guarantee: rule-based detection can miss things,
 so treat it as a guardrail, not proof that a paste is clean.
 
-## What's new in 2.4.1 (AMO "Release notes"; Edge "What's new")
+## What's new in 2.4.2 (AMO "Release notes"; Edge "What's new")
+
+• The extension's description is now in Italian, Spanish, German and French
+  too.
+
+In 2.4.1:
 
 • The toolbar counter now counts the secrets caught in files redacted
   automatically. Before, it could show 0 caught next to the redacted entries.
@@ -94,7 +99,7 @@ Since 2.2:
 
 ## Notes to reviewer (AMO)
 
-Source: contextia-source-2.4.1.zip, the same as https://github.com/sbr0nch/contextia.
+Source: contextia-source-2.4.2.zip, the same as https://github.com/sbr0nch/contextia.
 Build with Node 22 or later and npm 10 or later:
 
     npm ci

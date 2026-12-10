@@ -15,7 +15,7 @@ inputs:
   version:
     description: The @sbr0nch/contextia version from npm.
     required: false
-    default: '2.4.1'
+    default: '2.4.2'
   all:
     description: Also run the warning detectors (personal data such as email addresses, IBANs, phone numbers).
     required: false

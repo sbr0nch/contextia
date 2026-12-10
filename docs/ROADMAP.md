@@ -4,8 +4,8 @@ What is planned next, roughly in order. Nothing here has a date.
 
 ## Getting it to people
 
-- Publish 2.4.1 in the Chrome and Firefox stores. Edge runs the Chrome Web Store version; a
-  listing in the Edge store waits for a Partner Center account.
+- Publish 2.4.2 in the Chrome and Firefox stores, and the listing in Italian, Spanish, German
+  and French on Chrome. Edge runs the Chrome Web Store version.
 
 ## Extension
 

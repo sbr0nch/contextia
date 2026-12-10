@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## v2.4.2
 
+- CLI: `contextia install` with no tool finds the coding agents that have run on this computer
+  (Claude Code, Cursor, Windsurf, Gemini CLI, GitHub Copilot, Codex), installs the hook for each
+  and names the ones it did not find. `contextia uninstall` with no tool takes the hook out
+  wherever it is. Naming tools works as before.
+- CLI: `contextia help` is one short page with what most people need. `contextia help all` has
+  every command and option, as `contextia <command> --help` does.
+- README: coding agents come first, with the two commands they need and how long a check takes.
 - Extension: its description is in English, Italian, Spanish, German and French, so the Chrome
   Web Store can show the listing in those languages.
 - Privacy policy: who is responsible and how to reach them on GitHub, how the website is hosted,
