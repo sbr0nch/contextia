@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 2026-12-08**
+**Last updated: 2026-12-10**
 
 Contextia detects secrets in text before you send it to an AI chat assistant or a
 coding agent: a browser extension, a command-line tool with a local proxy, and hooks
@@ -126,12 +126,43 @@ None. Contextia does not collect, sell, or share any data with anyone. What it
 sends off your device is only what is described above, each time at your request,
 to the hosts named there.
 
+## The website
+
+contextia.dev is hosted by Vercel Inc. in the United States. Like any web host,
+Vercel receives your IP address, the page you ask for, the time and your browser's
+user agent, and keeps them in its logs for a short time to deliver the site and
+protect it from abuse. They are used for nothing else and combined with nothing.
+Vercel takes part in the EU-U.S. Data Privacy Framework and is bound by its Data
+Processing Addendum, which includes the EU Standard Contractual Clauses. Legal
+basis: a legitimate interest in running a secure website (GDPR Art. 6(1)(f)).
+
+The site sets no cookies, stores nothing in your browser, runs no analytics and
+loads nothing from other sites.
+
+When you install Contextia from the Chrome Web Store, Firefox Add-ons, npm or
+GitHub, those services handle your download under their own privacy policies.
+
+## Who is responsible
+
+Contextia is written and maintained by Denis Sota, in Switzerland. Contact:
+<sberlerch@gmail.com>.
+
+## Your rights
+
+You can ask what is held about you, and ask for it to be corrected or deleted, or
+object to it. For the extension and the command-line tool the answer is nothing,
+because nothing is sent; for the website, at most a line in Vercel's logs, kept for
+a short time. Write to <sberlerch@gmail.com>. You can also complain to a data
+protection authority: in Switzerland the Federal Data Protection and Information
+Commissioner (FDPIC), in the EU the authority of the country you live in.
+
 ## Changes
 
 If this policy changes, the updated version will be published in this repository
-with a new "Last updated" date.
+and on contextia.dev/privacy with a new "Last updated" date.
 
 ## Contact
 
-Questions or reports: open an issue at
-<https://github.com/sbr0nch/contextia/issues>.
+Privacy questions: <sberlerch@gmail.com>. Bugs and requests: open an issue at
+<https://github.com/sbr0nch/contextia/issues>. Security problems: see
+[SECURITY.md](SECURITY.md).

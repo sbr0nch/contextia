@@ -19,7 +19,7 @@ personal or political attacks, and publishing others' private information.
 ## Enforcement
 
 Instances of abusive or otherwise unacceptable behavior may be reported by
-opening a private report via the repository's **Security/Contact** channels.
+email to <sberlerch@gmail.com>.
 Maintainers will review and respond, and may remove, edit, or reject
 contributions that violate this Code of Conduct.
 
