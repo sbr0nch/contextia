@@ -21,11 +21,11 @@
   },
   "devDependencies": {
     "@sbr0nch/contextia-engine": "*",
-    "@types/node": "^26.2.0",
+    "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
     "postject": "1.0.0-alpha.6",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "secrets",

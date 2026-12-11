@@ -22,12 +22,12 @@
     "test:states:update": "node build.mjs && node states.mjs --update"
   },
   "devDependencies": {
-    "@types/chrome": "^0.2.6",
-    "axe-core": "^4.13.0",
+    "@types/chrome": "^0.3.10",
+    "axe-core": "^4.14.1",
     "esbuild": "^0.28.2",
-    "happy-dom": "^20.11.2",
-    "playwright": "^1.62.1",
-    "vitest": "^4.1.10"
+    "happy-dom": "^21.0.4",
+    "playwright": "^1.65.2",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@sbr0nch/contextia-engine": "*"
