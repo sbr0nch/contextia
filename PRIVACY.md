@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 2026-12-10**
+**Last updated: 2026-12-11**
 
 Contextia detects secrets in text before you send it to an AI chat assistant or a
 coding agent: a browser extension, a command-line tool with a local proxy, and hooks
@@ -23,8 +23,9 @@ address; the extension refuses any URL that isn't `127.0.0.1`/`localhost`, so it
 can never send off-machine. It is off unless you set it.
 
 The command-line tool sends a credential off your machine in one case only: when
-you run `contextia scan --verify`, each credential found is sent to the provider
-that issued it, and to no one else, to ask whether it still works. See
+you run `contextia scan --verify` or `contextia check --verify`, each credential
+found is sent to the provider that issued it, and to no one else, to ask whether
+it still works. See
 [The command-line tool](#the-command-line-tool).
 
 ## What Contextia processes
@@ -91,6 +92,12 @@ telemetry, and it makes network requests only when you run one of these:
 - **`contextia proxy` and `contextia run`** forward your AI agent's own requests
   to the AI provider the agent was already calling (or to the `--upstream` you
   set), after the secrets in them have been flagged, redacted or blocked.
+- **`contextia check --verify`** asks about each key that `contextia check`
+  found, the same way as `scan --verify` below. Without `--verify`, `check` makes
+  no request: it reads, on your computer, the chats your coding agents saved
+  there, the credential files of command-line tools, SSH keys, shell startup and
+  history files and the names of your environment variables, prints what it finds
+  with each value masked, and changes nothing.
 - **`contextia scan --verify`** (and `--only-live`, which implies it) asks, for
   each credential found, whether that credential still works. Each one is sent
   only to the provider that issued it, over HTTPS, to that provider's read-only

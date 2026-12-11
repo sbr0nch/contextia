@@ -25,6 +25,7 @@ it with a placeholder in one click. It runs on your device: free, open source, n
 | ChatGPT, Claude, Gemini, AI Studio, Copilot, Perplexity, DeepSeek, and any chat site you add | Underlines a secret as you type or paste, checks the files you attach, redacts in one click | [Chrome](https://chromewebstore.google.com/detail/contextia/kldddgogldmgapnfhhffdmlooaghmfha), [Firefox](https://addons.mozilla.org/firefox/addon/contextia/) |
 | Your terminal and CI | Scans files and diffs, as a pre-commit hook or a GitHub Action | `npm i -g @sbr0nch/contextia` |
 | Claude Code, Cursor, Windsurf, Gemini CLI, Copilot, Codex | Stops a prompt, a file read or a command that holds a secret | `contextia install` |
+| Your computer | Lists the keys an AI has already seen in your saved chats, and the ones your agents can open | `contextia check` |
 | Any agent that talks to an LLM API | A local proxy that redacts the request before it leaves your machine | `contextia proxy` |
 
 > A safety net, not a guarantee. Detection is rule-based and can miss things, so
@@ -59,6 +60,21 @@ team should lock the hooks in managed settings ([docs/DEPLOYMENT.md](docs/DEPLOY
 Keys printed in provider documentation (AWS's `AKIAIOSFODNN7EXAMPLE`) do not stop a read.
 What each tool can block, and what a hook cannot see (a script that opens the file itself, for one):
 [docs/AGENTS.md](docs/AGENTS.md).
+
+### What an AI has already seen
+
+```bash
+contextia check
+```
+
+Agents keep their chats on disk. `check` reads them (Claude Code, Codex, Gemini CLI, Copilot
+CLI, VS Code chat, Cursor) and lists each key that was sent to the model, with the agent, the
+number of chats and the date. It also lists the keys an agent could still open outside any
+project: `~/.aws/credentials`, `~/.npmrc`, SSH keys without a passphrase, tokens in shell
+history, environment variables. Values are masked; nothing is sent, and with `--verify` each key
+goes only to its provider, to ask whether it still works. A chatgpt.com or claude.ai export can
+be read too: `contextia check export.zip`. What it reads, and what it does not:
+[docs/CHECK.md](docs/CHECK.md).
 
 No Node.js? The release has a single-file `contextia` for Linux, macOS and Windows, and
 `contextia install` works the same from it:
@@ -138,7 +154,7 @@ Stop a commit that adds a secret, with [pre-commit](https://pre-commit.com). In
 ```yaml
 repos:
   - repo: https://github.com/sbr0nch/contextia
-    rev: v2.4.2
+    rev: v2.5.0
     hooks:
       - id: contextia          # needs Node 20+; fetches the CLI with npx once
       # - id: contextia-system # or: the contextia you installed with npm i -g
@@ -154,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: sbr0nch/contextia@v2.4.2
+      - uses: sbr0nch/contextia@v2.5.0
         # with:
         #   paths: src config   # default: the files the push or pull request changed
         #   all: true           # also personal data (emails, IBANs, phone numbers)
@@ -225,8 +241,9 @@ the caveats, what each one missed, and how to run it yourself.
 By default the browser extension makes zero network requests; it can optionally
 mirror catch **counts** (never the secret) to a **loopback** dashboard on your own
 device, and nowhere else. The proxy only forwards your agent's own request to the
-LLM API it was already calling. `scan --verify`, only when you ask for it, sends each key to the
-provider that issued it and nowhere else. A local detections log never stores the matched
+LLM API it was already calling. `scan --verify` and `check --verify`, only when you ask for it,
+send each key to the provider that issued it and nowhere else. `contextia check` reads the chats
+your agents saved on this computer and prints only masked previews. A local detections log never stores the matched
 secret value. Full policy: [`PRIVACY.md`](./PRIVACY.md).
 
 ## Architecture

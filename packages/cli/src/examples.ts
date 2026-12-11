@@ -36,8 +36,18 @@ function sampleJwt(v: string): boolean {
   }
 }
 
+// BIP39's test vectors for entropy of one repeated byte (00, 7f, 80, ff): `abandon ... about`,
+// `legal winner thank year wave sausage worth useful legal ...`, `zoo ... wrong`. Their words
+// repeat every word or every 8 words up to the last one; a phrase a wallet made does not.
+function testVectorPhrase(f: Finding): boolean {
+  if (f.type !== 'seed_phrase') return false
+  const w = f.match.toLowerCase().match(/[a-z]+/g) ?? []
+  return w.length >= 12 && [1, 8].some((p) => w.slice(p, -1).every((x, i) => x === w[i]))
+}
+
 /** True for a key published in a provider's documentation, or a placeholder written in its shape. */
 export function isPublishedExample(f: Finding): boolean {
+  if (testVectorPhrase(f)) return true
   const v = value(f)
   if (PUBLISHED.has(v)) return true
   if (AWS_DOC.test(v)) return true

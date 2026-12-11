@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.5.0
+
+- CLI: `contextia check` lists the keys an AI has already seen: it reads the chats Claude Code,
+  Codex, Gemini CLI, Copilot CLI, VS Code chat and Cursor keep on this computer and reports each
+  key that was in a message sent to the model or written by it, with the agent, the number of
+  chats and the last date. A prompt a hook blocked is not counted. It also lists the keys an
+  agent can open outside any project (the credential files of over 30 command-line tools, SSH keys
+  without a passphrase, keys in shell startup and history files, and the names of environment
+  variables that hold one) and which agents have the hook. Values are masked and nothing is
+  sent; `--verify` asks each key's own provider whether it still works, `--json` is for scripts,
+  and `contextia check export.zip` reads a chatgpt.com or claude.ai export. See
+  [docs/CHECK.md](docs/CHECK.md).
+- Engine: 12 words in the order of the BIP39 list (a library's copy of the list) are no longer
+  reported as a wallet recovery phrase when their checksum happens to pass.
+- Hooks: BIP39's own test phrases (`abandon ... about`, `legal winner thank year ...`,
+  `zoo ... wrong`) are treated like AWS's documentation keys: they do not stop a read or a
+  command. A prompt is still checked for them.
+
 ## v2.4.2
 
 - CLI: `contextia install` with no tool finds the coding agents that have run on this computer

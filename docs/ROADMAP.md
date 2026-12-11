@@ -16,7 +16,9 @@ What is planned next, roughly in order. Nothing here has a date.
 ## Agents and editors
 
 - See the output of a command an agent runs. A hook sees the command before it runs, not what
-  it prints, so `cat .env` through a shell is stopped only by the proxy.
+  it prints, so `printenv` or a script that prints a file is stopped only by the proxy.
+- `contextia check`: read Windsurf's chats, and the chats of the desktop apps of ChatGPT and
+  Claude where they keep any on the computer.
 
 ## Detection
 

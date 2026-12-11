@@ -338,7 +338,11 @@ code missing), it blocks the action and says why, in every tool where a hook can
   `view`), and anything a tool fetches from the network.
 - **Images and PDFs.** Text inside a compressed PDF stream or an image is not seen.
 - **What is already in the conversation** before the hook was installed, and what the agent's
-  tool returns by other means than the paths it was given.
+  tool returns by other means than the paths it was given. `contextia check` lists the keys
+  already in the chats an agent saved on this computer ([CHECK.md](CHECK.md)).
+- **Environment variables.** Every command an agent runs gets them, and `env` or `printenv`
+  prints them; the hook sees the command, not its output. `contextia check` names the
+  variables that hold a key.
 - **Hosts that let a failed hook through** (Windsurf, Gemini CLI, Codex, and Copilot on a
   timeout): when `node` or the script cannot start, there is no check. Run `contextia install
   --list` after moving Node or Contextia: it names a path that is gone and exits 1.
