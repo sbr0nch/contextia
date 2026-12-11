@@ -47,6 +47,12 @@ interface Word {
   index: number
 }
 
+// A phrase's words in strictly increasing list order: one random phrase in 479 million (12!).
+function ascending(run: Word[], from: number, n: number): boolean {
+  for (let i = from + 1; i < from + n; i++) if (run[i]!.index <= run[i - 1]!.index) return false
+  return true
+}
+
 // Find the first valid phrase in a run of list words, longest first; then the next after it.
 function phrases(run: Word[], out: RawMatch[], text: string): void {
   let from = 0
@@ -59,6 +65,8 @@ function phrases(run: Word[], out: RawMatch[], text: string): void {
         break
       }
     }
+    // Words in the list's own order are the list, printed or pasted from a library's source.
+    if (found > 0 && ascending(run, from, found)) found = 0
     if (found === 0) {
       from++
       continue
@@ -118,6 +126,8 @@ export const seedPhrase: Detector = {
       'legal winner thank year wave sausage worth useful the legal winner thank yellow', // a word not in the list
       'legal-winner-thank-year-wave-sausage-worth-useful-legal-winner-thank-yellow', // joined like an identifier
       'legal.winner.thank.year.wave.sausage.worth.useful.legal.winner.thank.yellow',
+      // consecutive words of the list itself (a source file or a printed list); the checksum passes
+      'swap swarm swear sweet swift swim swing switch sword symbol symptom syrup',
     ],
   },
 }

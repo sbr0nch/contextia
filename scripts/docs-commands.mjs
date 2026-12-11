@@ -469,6 +469,52 @@ try {
     }
     assert(/not installed for any tool/.test(runAgent(['install', '--list']).stdout), 'something is still installed')
   })
+  // ---- README and docs/CHECK.md: contextia check, on a throwaway home ----
+  const checkHome = join(box, 'check-home')
+  const runCheck = (args) => {
+    // Only what a shell needs: the variables of the machine running this would be found too.
+    const keep = ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'NODE_OPTIONS']
+    const env = Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]))
+    try {
+      const stdout = execFileSync(...cliCommand(args), {
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        cwd: box,
+        env: { ...env, HOME: checkHome, USERPROFILE: checkHome, APPDATA: join(checkHome, 'AppData', 'Roaming'), NO_COLOR: '1' },
+      })
+      return { code: 0, stdout, stderr: '' }
+    } catch (e) {
+      return { code: e.status ?? -1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' }
+    }
+  }
+  check('check on a clean home finds nothing and exits 0', () => {
+    mkdirSync(checkHome)
+    const r = runCheck(['check'])
+    assert(r.code === 0 && /None found/.test(r.stdout) && /Nothing was sent anywhere/.test(r.stdout), `exited ${r.code}: ${r.stdout}${r.stderr}`)
+  })
+  check('check finds a key in a saved Claude Code chat and in ~/.aws/credentials, exit 1, values masked', () => {
+    const token = 'gh' + 'p_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+    mkdirSync(join(checkHome, '.claude', 'projects', 'p'), { recursive: true })
+    writeFileSync(join(checkHome, '.claude', 'projects', 'p', 's.jsonl'), JSON.stringify({ type: 'user', sessionId: 's', timestamp: '2026-11-02T10:00:00Z', message: { content: `token ${token}` } }) + '\n')
+    mkdirSync(join(checkHome, '.aws'))
+    writeFileSync(join(checkHome, '.aws', 'credentials'), '[default]\naws_access_key_id = AKIAZ7Q4N2RXWB5KJ3TL\naws_secret_access_key = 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\n')
+    const r = runCheck(['check'])
+    assert(r.code === 1, `exited ${r.code}: ${r.stderr}`)
+    for (const want of [/GitHub token .*Claude Code, 1 chat, 2026-11-02/, /~[\\/]\.aws[\\/]credentials +1 AWS key/, /Claude Code +off +contextia install claude/]) assert(want.test(r.stdout), `no ${want}: ${r.stdout}`)
+    assert(!r.stdout.includes(token), 'the token was printed')
+    const j = JSON.parse(runCheck(['check', '--json']).stdout)
+    assert(j.seen[0].type === 'github_token' && j.files[0].count === 1, JSON.stringify(j))
+  })
+  check('check reads a ChatGPT export named on the command line, and refuses a missing one with exit 2', () => {
+    const file = join(box, 'conversations.json')
+    const token = 'gh' + 'p_' + 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2'
+    writeFileSync(file, JSON.stringify([{ title: 'Deploy', mapping: { a: { message: { create_time: 1764000000, content: { parts: [token] } } } } }]))
+    const r = runCheck(['check', file])
+    assert(r.code === 1 && /conversations\.json, “Deploy”/.test(r.stdout), `exited ${r.code}: ${r.stdout}`)
+    const missing = runCheck(['check', join(box, 'none.zip')])
+    assert(missing.code === 2 && /cannot read/.test(missing.stderr), `exited ${missing.code}: ${missing.stderr}`)
+  })
+
   check('install and hook with a wrong tool exit 2 with a message', () => {
     const a = runAgent(['install', 'vim'])
     assert(a.code === 2 && /unknown tool vim/.test(a.stderr), `install vim: ${a.code} ${a.stderr}`)

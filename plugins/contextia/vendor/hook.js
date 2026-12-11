@@ -1100,7 +1100,13 @@ function sampleJwt(v) {
     return false;
   }
 }
+function testVectorPhrase(f) {
+  if (f.type !== "seed_phrase") return false;
+  const w = f.match.toLowerCase().match(/[a-z]+/g) ?? [];
+  return w.length >= 12 && [1, 8].some((p) => w.slice(p, -1).every((x, i) => x === w[i]));
+}
 function isPublishedExample(f) {
+  if (testVectorPhrase(f)) return true;
   const v = value(f);
   if (PUBLISHED.has(v)) return true;
   if (AWS_DOC.test(v)) return true;

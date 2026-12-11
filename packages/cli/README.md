@@ -14,6 +14,8 @@ npm install -g @sbr0nch/contextia
 ## Commands
 
 ```bash
+contextia install             # add the hook to every coding agent on this computer
+contextia check               # keys an AI has already seen in saved chats, and keys agents can open
 contextia scan [files...]     # scan files or stdin; exits 1 if any secret is found
 contextia redact [files...]   # print the input with secrets replaced by tokens
 contextia proxy               # local AI-DLP proxy (see below)
@@ -22,6 +24,16 @@ contextia list                # list detectors
 contextia version
 contextia help
 ```
+
+### What an AI has already seen
+
+`contextia check` reads the chats Claude Code, Codex, Gemini CLI, Copilot CLI, VS Code chat and
+Cursor keep on disk, and lists each key that was sent to the model: kind, masked preview, agent,
+number of chats, date. It also lists keys an agent could still open outside any project
+(credential files, SSH keys without a passphrase, shell history, environment variables) and
+which agents have the hook. `--verify` asks each key's provider whether it still works;
+`contextia check export.zip` reads a chatgpt.com or claude.ai export. Details:
+[docs/CHECK.md](https://github.com/sbr0nch/contextia/blob/main/docs/CHECK.md).
 
 ### Guard an agent in one step
 

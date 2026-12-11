@@ -108,6 +108,37 @@ TruffleHog from 34 to 41. Private keys, the PuTTY file and the age identity are 
 material, made from the seed ([`bench/keys.mjs`](../bench/keys.mjs)). The PGP block is still
 random base64 inside the armour, and its row says so.
 
+## Speed
+
+Every tool on the same 3,232 files of real code (29.9 MB of JavaScript, TypeScript, JSON and
+Markdown from this repository's `node_modules`), on one Linux machine with 4 cores, Node 24.
+Medians of 6 runs, after one that is not counted:
+
+| | Wall time | CPU time, every core |
+|---|---:|---:|
+| Contextia 2.5.0 | 3.7 s | 3.9 s |
+| gitleaks 8.30.1 | 5.3 s | 20.5 s |
+| TruffleHog 3.100.1, no verification | 1.6 s | 3.6 s |
+
+Contextia scans on one core. gitleaks used all four, TruffleHog about two: TruffleHog finishes
+first, and Contextia and TruffleHog spend about the same CPU time. gitleaks spends five times as
+much.
+
+What a person waits for is one prompt, checked in the page or by an agent's hook (default
+detectors, median):
+
+| Text | Time |
+|---|---:|
+| 2,000 characters | 0.21 ms |
+| 10,000 characters | 0.69 ms |
+| 100,000 characters | 6 ms |
+
+A hook call takes about 60 ms in all, most of it starting Node.js ([AGENTS.md](AGENTS.md#speed)).
+
+```bash
+npm run bench:speed      # gitleaks and trufflehog on the PATH, or GITLEAKS and TRUFFLEHOG
+```
+
 ## Use them together
 
 gitleaks and TruffleHog are the better tools for a repository: they read the whole history,

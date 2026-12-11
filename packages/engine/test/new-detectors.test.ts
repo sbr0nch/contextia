@@ -62,6 +62,14 @@ describe('seed_phrase', () => {
     expect(found(`${a} ${b}`, 'seed_phrase')).toEqual([a, b])
   })
 
+  it('does not read the word list itself as a phrase', () => {
+    // 12 consecutive words of the list whose checksum happens to pass, as a library's source has them
+    const run = 'swap swarm swear sweet swift swim swing switch sword symbol symptom syrup'
+    expect(validPhrase(ids(run))).toBe(true)
+    expect(found(`  '${run} ' +`, 'seed_phrase')).toEqual([])
+    expect(found([...BIP39.keys()].join(' '), 'seed_phrase')).toEqual([])
+  })
+
   it('does not read words joined by letters, or a longer word, as one phrase', () => {
     const a = 'legal winner thank year wave sausage worth useful legal winner thank yellow'.split(' ')
     expect(found(a.join(' and '), 'seed_phrase')).toEqual([])

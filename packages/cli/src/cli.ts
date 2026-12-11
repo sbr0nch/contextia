@@ -486,6 +486,21 @@ async function cmdHook(): Promise<void> {
   await runHook(argv[1])
 }
 
+// `contextia check`: the code is in exposure.ts, loaded only for this command.
+async function cmdCheck(): Promise<void> {
+  const [{ runCheck }, { currentLaunch, defaultEnv }] = await Promise.all([import('./exposure.js'), import('./install.js')])
+  process.exitCode = await runCheck(argv.slice(1), {
+    version: __CONTEXTIA_VERSION__,
+    env: defaultEnv(),
+    launch: currentLaunch(),
+    stdout: (s) => void process.stdout.write(s),
+    stderr: (s) => void process.stderr.write(s),
+    style: out,
+    errStyle: err,
+    verify: { userAgent: `contextia/${__CONTEXTIA_VERSION__}` },
+  })
+}
+
 async function cmdInstall(action: 'install' | 'uninstall'): Promise<void> {
   const { runInstall } = await import('./install.js')
   process.exitCode = runInstall(action, argv.slice(1))
@@ -499,6 +514,10 @@ const AGENT_HELP = `  install [tool...]    Add Contextia's hook to every coding 
                        tools named
   hook <tool>          What an agent runs before a prompt, file read or
                        command; you never type it. Blocks a secret
+  check [export.zip]   Which keys an AI has already seen in the chats saved on
+                       this computer (or in a chatgpt.com or claude.ai export),
+                       and which ones your agents can open: credential files,
+                       SSH keys, shell files, environment (--verify, --all, --json)
 `
 
 const AGENT_EXAMPLES = `
@@ -506,6 +525,7 @@ const AGENT_EXAMPLES = `
   contextia install                                 # every agent on this computer
   contextia install cursor                          # or name one
   contextia install --list                          # what is installed where
+  contextia check                                   # what an AI has already seen
 `
 
 // ---- end of coding agents ------------------------------------------------------------------
@@ -520,12 +540,16 @@ Coding agents (Claude Code, Cursor, Windsurf, Gemini CLI, Copilot, Codex):
   contextia install --list     What is installed where
   contextia uninstall          Take it out again
 
+This computer:
+  contextia check              Which keys an AI has already seen in your saved
+                               chats, and which ones your agents can open
+
 Files and text:
   contextia scan [files...]    Find secrets (or pipe text in); exits 1 if any
   contextia scan --verify .    ...and ask each key's provider if it still works
   contextia redact <file>      Print it with secrets replaced by placeholders
 
-Everything runs on your computer and sends nothing, except scan --verify.
+Everything runs on your computer and sends nothing, except --verify.
 
 More commands (run, proxy, report, list) and every option: contextia help all
 `)
@@ -599,7 +623,8 @@ Examples:
   #   live stats at http://localhost:8787/__contextia
 ${AGENT_EXAMPLES}
 Everything runs locally. No network requests beyond forwarding the agent's own
-request to the LLM API it was already calling, and, only with scan --verify,
+request to the LLM API it was already calling, and, only with --verify (scan,
+check),
 asking each key's provider about that key.
 `)
 }
@@ -607,7 +632,7 @@ asking each key's provider about that key.
 // `contextia proxy --help` prints the help rather than starting a proxy. After `--` the words
 // are the agent's (`contextia run -- claude --help`), and install has a help of its own.
 const own = argv.indexOf('--') === -1 ? argv : argv.slice(0, argv.indexOf('--'))
-const wantsHelp = !['hook', 'install', 'uninstall'].includes(command) && (own.includes('--help') || own.includes('-h'))
+const wantsHelp = !['hook', 'install', 'uninstall', 'check'].includes(command) && (own.includes('--help') || own.includes('-h'))
 
 if (command === 'version' || flags.has('--version') || argv.includes('-v')) {
   cmdVersion()
@@ -642,6 +667,12 @@ if (command === 'version' || flags.has('--version') || argv.includes('-v')) {
       // Exit 2 on a failure to load: hosts read it as a block, and any other code lets the action through.
       cmdHook().catch((e: Error) => {
         process.stderr.write(`Contextia could not start its hook (${e.message}), so the action was blocked rather than let through unchecked.\n`, () => process.exit(2))
+      })
+      break
+    case 'check':
+      cmdCheck().catch((e: Error) => {
+        process.stderr.write(`contextia: check failed: ${e.message}\n`)
+        process.exit(2)
       })
       break
     case 'install':

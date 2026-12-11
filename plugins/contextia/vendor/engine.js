@@ -1905,6 +1905,10 @@ function validPhrase(indices) {
   const expected = sha256(entropy)[0] >>> 8 - checksumBits;
   return acc === expected;
 }
+function ascending(run, from, n) {
+  for (let i = from + 1; i < from + n; i++) if (run[i].index <= run[i - 1].index) return false;
+  return true;
+}
 function phrases(run, out, text) {
   let from = 0;
   while (run.length - from >= 12) {
@@ -1916,6 +1920,7 @@ function phrases(run, out, text) {
         break;
       }
     }
+    if (found > 0 && ascending(run, from, found)) found = 0;
     if (found === 0) {
       from++;
       continue;
@@ -1974,7 +1979,9 @@ var seedPhrase = {
       // a word not in the list
       "legal-winner-thank-year-wave-sausage-worth-useful-legal-winner-thank-yellow",
       // joined like an identifier
-      "legal.winner.thank.year.wave.sausage.worth.useful.legal.winner.thank.yellow"
+      "legal.winner.thank.year.wave.sausage.worth.useful.legal.winner.thank.yellow",
+      // consecutive words of the list itself (a source file or a printed list); the checksum passes
+      "swap swarm swear sweet swift swim swing switch sword symbol symptom syrup"
     ]
   }
 };
