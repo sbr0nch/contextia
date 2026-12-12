@@ -197,17 +197,23 @@ dist-firefox/ is the content of the uploaded zip; only version_name in manifest.
 async function releaseNotes(dir, version) {
   const file = join(dir, 'NOTES.md')
   const md = existsSync(file) ? await readFile(file, 'utf8') : ''
-  // AMO shows plain text: keep the words, drop the markdown around them.
+  // AMO shows plain text: keep the words, drop the markdown around them. A bullet labelled with a
+  // part the extension does not contain (CLI, Hooks, ...) says nothing to the add-on's users.
   const text = md
     .replace(/\n {2,}/g, ' ') // a wrapped bullet becomes one line
+    .split('\n')
+    .filter((line) => !NOT_THE_EXTENSION.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/^#+\s*/gm, '')
     .replace(/^- /gm, '• ')
     .trim()
-  return (text || `Contextia ${version}.`).slice(0, 3000)
+  return (text || `No change to the extension itself: ${version} is released with the other parts of Contextia so that all of them carry one version number.`).slice(0, 3000)
 }
+const NOT_THE_EXTENSION = /^- (CLI|Hooks|Proxy|README|Claude Code plugin|Plugin|Binaries|GitHub Action|Pre-commit):/i
 
 async function amoPublish(version, dir) {
   const keys = amoKeys()

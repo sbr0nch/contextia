@@ -13,8 +13,8 @@ name: Release
 #     No token is stored. (Fallback: a repository secret NPM_TOKEN; it is used if present.)
 #   * Chrome Web Store and Firefox AMO: four repository secrets (RELEASING.md, "Store keys").
 #     With them the `stores` job submits each zip for the store's review; without them it skips,
-#     and the zips on the release are uploaded by hand. Check the keys with the "Store keys"
-#     workflow (Actions tab, Run workflow), which changes nothing.
+#     and the zips on the release are uploaded by hand, or sent later with the "Stores" workflow
+#     (Actions tab, Run workflow), which with no version only checks the keys.
 #
 # `workflow_dispatch` runs everything except publishing, so the packages and the binaries can be
 # inspected first (they are artifacts of the run).

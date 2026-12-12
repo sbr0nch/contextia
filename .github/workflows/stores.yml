@@ -1,0 +1,51 @@
+name: Stores
+
+# Run by hand: Actions tab, "Stores", Run workflow.
+#   * Version left empty: signs in to the Chrome Web Store and to Firefox Add-ons with the four
+#     store secrets and reads the add-on's state. Nothing is uploaded or changed. Run it after
+#     adding or changing the secrets (RELEASING.md, "Store keys", says how to make them).
+#   * Version filled in (2.5.0): sends that GitHub release's Chrome and Firefox zips to the
+#     stores, the same as the Release workflow's stores job. For a release made before that job
+#     existed, or to retry once a review that blocked Chrome has ended. A version a store already
+#     has is skipped.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release to send to the stores, like 2.5.0. Empty: only check the keys.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  stores:
+    runs-on: ubuntu-latest
+    env:
+      CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+      CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check the keys
+        if: inputs.version == ''
+        run: node scripts/stores.mjs check
+      - name: Send the release to both stores
+        if: inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::Version must look like 2.5.0, not '$VERSION'."; exit 2; fi
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir out \
+            --pattern "contextia-chrome-$VERSION.zip" --pattern "contextia-firefox-$VERSION.zip" --pattern "contextia-source-$VERSION.zip"
+          node scripts/release-notes.mjs "$VERSION" > out/NOTES.md || echo "Contextia $VERSION" > out/NOTES.md
+          node scripts/stores.mjs publish "$VERSION" out

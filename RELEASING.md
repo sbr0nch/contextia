@@ -51,9 +51,11 @@ Without them it prints a notice and skips, and the zips on the release are uploa
 | `AMO_JWT_ISSUER` | the "JWT issuer", `user:12345:67` | <https://addons.mozilla.org/developers/addon/api/key/> |
 | `AMO_JWT_SECRET` | the "JWT secret" | the same page |
 
-Check them with Actions, `Store keys`, Run workflow. It signs in to both stores and reads the
-item, and changes nothing. `node scripts/stores.mjs check` does the same locally with the four
-values in the environment.
+Check them with Actions, `Stores`, Run workflow, version left empty. It signs in to both stores
+and reads the item, and changes nothing. `node scripts/stores.mjs check` does the same locally
+with the four values in the environment. With a version filled in, the same workflow sends that
+GitHub release's zips to both stores: for a release made before the keys existed, or to retry
+after Chrome refused because an earlier version was still in review.
 
 What the job does, `scripts/stores.mjs publish X.Y.Z`:
 
@@ -63,7 +65,8 @@ What the job does, `scripts/stores.mjs publish X.Y.Z`:
   zip is uploaded by hand once the review ends (or the job re-run).
 - **Firefox**: uploads `contextia-firefox-X.Y.Z.zip` to the listed channel with
   `contextia-source-X.Y.Z.zip` as its source, then sets the release notes (the release's section
-  of `CHANGELOG.md`, as plain text) and the notes to reviewer (the build steps below, under
+  of `CHANGELOG.md`, as plain text, without the bullets that start `CLI:`, `Hooks:`, `Proxy:` or
+  `README:`, which are not about the extension; so label each bullet with its part) and the notes to reviewer (the build steps below, under
   "Firefox AMO"). The licence carries over from the previous version. A version already on AMO
   is skipped.
 
