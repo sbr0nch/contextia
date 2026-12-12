@@ -29,7 +29,8 @@
     "test:binary": "npm run build:engine && node scripts/test-binary.mjs",
     "test:install-sh": "node scripts/test-install-sh.mjs",
     "bench:compare": "npm run build:engine && node bench/compare.mjs",
-    "bench:speed": "npm run build:engine && npm run build --workspace @sbr0nch/contextia && node bench/speed.mjs"
+    "bench:speed": "npm run build:engine && npm run build --workspace @sbr0nch/contextia && node bench/speed.mjs",
+    "social-preview": "node scripts/social-preview.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -171,6 +171,7 @@ reason, https://github.com/sbr0nch/contextia/blob/main/PRIVACY.md works too.
   5. `5-settings.jpg`: the settings page
   6. `6-files.jpg`: a `.env` attached to the chat, held, with the choice of a redacted copy
 - Chrome promo: `promo-small-440x280.jpg`, `promo-marquee-1400x560.jpg`.
+- GitHub social preview and the website's og:image: `social-preview-1280x640.png` (`npm run social-preview`).
 
 ## Build to upload
 - Chrome / Edge: `npm run package` → `packages/extension/contextia.zip`
