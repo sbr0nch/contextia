@@ -268,6 +268,8 @@ The other test commands, and what each one covers: [`docs/TESTING.md`](./docs/TE
 ## License
 
 [Apache-2.0](./LICENSE), from 2.3.0; earlier versions were released under MIT and stay under it.
-Third-party rule patterns and their licenses are recorded in [`NOTICE`](./NOTICE). Security policy: [`SECURITY.md`](./SECURITY.md). Support, and what happens
-if the project stops: [`SUPPORT.md`](./SUPPORT.md). For a security or procurement review (data,
+Third-party rule patterns and their licenses are recorded in [`NOTICE`](./NOTICE). Security policy: [`SECURITY.md`](./SECURITY.md).
+
+Maintained in spare time by one person: issues are read as time allows, and pull requests are
+welcome. Support, and what happens if the project stops: [`SUPPORT.md`](./SUPPORT.md). For a security or procurement review (data,
 permissions, SBOM, testing): [`docs/PROCUREMENT.md`](./docs/PROCUREMENT.md).

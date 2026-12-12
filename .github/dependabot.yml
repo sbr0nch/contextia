@@ -1,13 +1,19 @@
+# One pull request a month with every minor and patch update of the npm packages, merged by
+# dependabot-merge.yml when every check on it passes. Major versions are left for a person: they
+# change behaviour and usually need code changes. GitHub Actions are not updated here: the
+# workflows name a major version (actions/checkout@v7), which receives fixes without a change,
+# and a pull request that edits a workflow cannot be merged automatically.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
     groups:
-      dev-dependencies:
+      npm:
         patterns: ["*"]
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

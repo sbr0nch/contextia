@@ -17,8 +17,11 @@
 - Node.js 20 or later for the CLI and the proxy, on Linux, Windows and macOS.
 - Chrome, Edge, Brave and other Chromium browsers with Manifest V3, and Firefox 121 or later.
 
-There is no paid support and no service-level agreement. Issues are answered by the maintainer
-as time allows, usually within a few days; security reports first.
+There is no paid support and no service-level agreement. Contextia is maintained in spare time:
+issues are read as time allows, with no fixed response time, and security reports come first.
+Pull requests are welcome. Dependencies are updated once a month by Dependabot and merged only
+when every test passes on Linux and Windows; the full suite also runs every week on Linux, Windows
+and macOS, so a new Node.js release that breaks something shows up without a change here.
 
 ## If the project stops
 

@@ -16,8 +16,8 @@ it prints the checklist below filled in with the version it found.
 | npm `@sbr0nch/contextia-engine` | `packages/engine/package.json` | the `Release` workflow, from a tag |
 | npm `@sbr0nch/contextia` | `packages/cli/package.json` | the `Release` workflow, from a tag |
 | GitHub release | the git tag | the `Release` workflow, with every package and the standalone binaries attached |
-| Chrome Web Store | `packages/extension/package.json` | you: upload `contextia-chrome-X.Y.Z.zip` |
-| Firefox AMO | `packages/extension/package.json` | you: upload `contextia-firefox-X.Y.Z.zip` + the source zip |
+| Chrome Web Store | `packages/extension/package.json` | the `Release` workflow, with the store keys; otherwise you upload `contextia-chrome-X.Y.Z.zip` |
+| Firefox AMO | `packages/extension/package.json` | the `Release` workflow, with the store keys; otherwise you upload `contextia-firefox-X.Y.Z.zip` + the source zip |
 | Edge Add-ons | `packages/extension/package.json` | you: upload the same `contextia-chrome-X.Y.Z.zip` |
 | Claude Code plugin | `plugins/contextia/.claude-plugin/plugin.json` **and** `.claude-plugin/marketplace.json` | merging to `main` |
 
@@ -37,6 +37,40 @@ npm trusted publishing, so no token is stored anywhere: on npmjs.com open each o
 GitHub Actions, repository `sbr0nch/contextia`, workflow `release.yml`. (A
 repository secret `NPM_TOKEN` is used instead if one exists.) Without either, the
 tag builds everything and the npm step fails; nothing is half-published.
+
+### Store keys
+
+With four repository secrets (Settings, Secrets and variables, Actions), the `stores` job of the
+`Release` workflow submits the new version to the Chrome Web Store and to Firefox AMO after npm.
+Without them it prints a notice and skips, and the zips on the release are uploaded by hand.
+
+| Secret | What it is | Where it comes from |
+|---|---|---|
+| `CWS_SERVICE_ACCOUNT` | the whole JSON key of a Google Cloud service account | Google Cloud console: a project with the Chrome Web Store API enabled, IAM, Service accounts, the account, Keys, Add key, JSON |
+| `CWS_PUBLISHER_ID` | the publisher ID | Chrome Web Store developer dashboard, Account; the service account's email is added on the same page |
+| `AMO_JWT_ISSUER` | the "JWT issuer", `user:12345:67` | <https://addons.mozilla.org/developers/addon/api/key/> |
+| `AMO_JWT_SECRET` | the "JWT secret" | the same page |
+
+Check them with Actions, `Stores`, Run workflow, version left empty. It signs in to both stores
+and reads the item, and changes nothing. `node scripts/stores.mjs check` does the same locally
+with the four values in the environment. With a version filled in, the same workflow sends that
+GitHub release's zips to both stores: for a release made before the keys existed, or to retry
+after Chrome refused because an earlier version was still in review.
+
+What the job does, `scripts/stores.mjs publish X.Y.Z`:
+
+- **Chrome**: uploads `contextia-chrome-X.Y.Z.zip` and submits it for review; the store publishes
+  it when the review passes. A version already in the store is skipped. If an earlier version is
+  still in review, the API cannot submit another one: the job fails with that message, and the
+  zip is uploaded by hand once the review ends (or the job re-run).
+- **Firefox**: uploads `contextia-firefox-X.Y.Z.zip` to the listed channel with
+  `contextia-source-X.Y.Z.zip` as its source, then sets the release notes (the release's section
+  of `CHANGELOG.md`, as plain text, without the bullets that start `CLI:`, `Hooks:`, `Proxy:` or
+  `README:`, which are not about the extension; so label each bullet with its part) and the notes to reviewer (the build steps below, under
+  "Firefox AMO"). The licence carries over from the previous version. A version already on AMO
+  is skipped.
+
+Re-running the job is safe for the same reason. Neither store publishes before its review.
 
 ## Order
 
@@ -83,10 +117,12 @@ cannot be un-published, so nothing goes out before the tag exists.
    binaries the way a user gets them:
    `curl -fsSL https://github.com/sbr0nch/contextia/releases/download/vX.Y.Z/install.sh | CONTEXTIA_VERSION=X.Y.Z sh`,
    then `~/.local/bin/contextia version`.
-7. **Chrome Web Store**: upload `contextia-chrome-X.Y.Z.zip` from the release as
-   a new version of the item. Listing text: `docs/store-listing.md`; images:
-   `docs/store-assets/`.
-8. **Firefox AMO**: upload `contextia-firefox-X.Y.Z.zip`, answer yes to the
+7. **Chrome Web Store**: with the store keys, the `stores` job has submitted it; check the
+   item in the developer dashboard shows the new version in review. By hand: upload
+   `contextia-chrome-X.Y.Z.zip` from the release as a new version of the item. Listing text:
+   `docs/store-listing.md`; images: `docs/store-assets/`.
+8. **Firefox AMO**: with the store keys, the `stores` job has submitted it. By hand: upload
+   `contextia-firefox-X.Y.Z.zip`, answer yes to the
    machine-generated code question, and upload `contextia-source-X.Y.Z.zip`. In
    the notes to reviewer give the Node version, `npm ci`, the
    `npm run build:firefox --workspace @sbr0nch/contextia-extension` command (the
