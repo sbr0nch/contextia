@@ -1,0 +1,47 @@
+name: Dependabot merge
+
+# Merges Dependabot's monthly pull request (dependabot.yml) once CI, Platforms and Binaries have
+# all passed on its last commit. A pull request with a failing check stays open for a person, and
+# the next month's replaces it. Only pull requests opened by Dependabot that touch no workflow are
+# merged; nothing from the pull request is checked out or run here.
+
+on:
+  workflow_run:
+    workflows: [CI, Platforms, Binaries]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge when every workflow has passed on the pull request's last commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:$BRANCH" --jq '.[0] // empty | select(.user.login == "dependabot[bot]") | select(.head.sha == env.SHA) | .number')
+          if [ -z "$pr" ]; then echo "No open Dependabot pull request at $SHA on $BRANCH."; exit 0; fi
+          if gh api "repos/$REPO/pulls/$pr/files?per_page=100" --jq '.[].filename' | grep -q '^\.github/'; then
+            echo "#$pr changes .github/: left for a person."; exit 0
+          fi
+          runs=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" --jq '[.workflow_runs[] | {name, status, conclusion}]')
+          # CI and Platforms run on every pull request. Binaries runs only when the lockfile or the
+          # build changes; all three are queued together, so one that is missing did not start.
+          for wf in CI Platforms Binaries; do
+            latest=$(echo "$runs" | jq -r --arg wf "$wf" '[.[] | select(.name == $wf)][0] // empty | "\(.status) \(.conclusion)"')
+            if [ -z "$latest" ] && [ "$wf" = Binaries ]; then continue; fi
+            if [ "$latest" != "completed success" ]; then echo "$wf on #$pr: ${latest:-not started}. Waiting."; exit 0; fi
+          done
+          gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=squash -f sha="$SHA" --jq .message

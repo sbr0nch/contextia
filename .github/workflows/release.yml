@@ -11,8 +11,10 @@ name: Release
 #   * npm: on npmjs.com open each of @sbr0nch/contextia and @sbr0nch/contextia-engine, Settings,
 #     Trusted Publisher, GitHub Actions: repository sbr0nch/contextia, workflow release.yml.
 #     No token is stored. (Fallback: a repository secret NPM_TOKEN; it is used if present.)
-#   * Chrome Web Store and Firefox AMO: upload the two zips and the source zip from the release
-#     by hand (RELEASING.md). They are not automated: a store upload is public.
+#   * Chrome Web Store and Firefox AMO: four repository secrets (RELEASING.md, "Store keys").
+#     With them the `stores` job submits each zip for the store's review; without them it skips,
+#     and the zips on the release are uploaded by hand. Check the keys with the "Store keys"
+#     workflow (Actions tab, Run workflow), which changes nothing.
 #
 # `workflow_dispatch` runs everything except publishing, so the packages and the binaries can be
 # inspected first (they are artifacts of the run).
@@ -30,8 +32,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -58,7 +60,7 @@ jobs:
           node scripts/release-notes.mjs "$V" > out/NOTES.md || echo "No CHANGELOG section for $V" > out/NOTES.md
           node scripts/sbom.mjs out
           (cd out && sha256sum * > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release
           path: out
@@ -68,13 +70,13 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@latest
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: out
@@ -101,6 +103,30 @@ jobs:
             gh release create "$GITHUB_REF_NAME" out/*.tgz out/*.zip out/*.cdx.json out/SHA256SUMS --title "Contextia $GITHUB_REF_NAME" --notes-file out/NOTES.md
           fi
 
+  # The browser stores: each zip is submitted for review and goes live when the store approves it.
+  # A store without its keys is skipped with a notice. A version already in a store is not sent
+  # again, so re-running this job after a failure is safe.
+  stores:
+    needs: [build, publish]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: out
+      - name: Chrome Web Store and Firefox Add-ons
+        env:
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: node scripts/stores.mjs publish "$(node -p "require('./packages/cli/package.json').version")" out
+
   binaries:
     uses: ./.github/workflows/binaries.yml
     with:
@@ -114,17 +140,17 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: out
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: binary-*
           path: out
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: node-license
           path: out

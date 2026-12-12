@@ -99,7 +99,7 @@ Since 2.2:
 
 ## Notes to reviewer (AMO)
 
-Source: contextia-source-2.4.2.zip, the same as https://github.com/sbr0nch/contextia.
+Source: contextia-source-X.Y.Z.zip (the version being submitted), the same as https://github.com/sbr0nch/contextia.
 Build with Node 22 or later and npm 10 or later:
 
     npm ci
