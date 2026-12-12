@@ -69,7 +69,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The binary contains this Node.js: the same major version the npm packages are released with.
       - uses: actions/setup-node@v4
         with:
