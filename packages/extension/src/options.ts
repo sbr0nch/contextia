@@ -453,7 +453,9 @@ async function renderSites(app: HTMLElement): Promise<void> {
       const b = el('button', 'cx-chip') as HTMLButtonElement
       b.dataset['hosts'] = s.hosts.join(' ')
       b.setAttribute('aria-label', `Add ${s.name}, ${s.hosts.join(', ')}`)
-      b.append(el('span', '', `+ ${s.name}`), el('span', 'cx-suggest-host', s.hosts.join(', ')))
+      // The space is not drawn (the chip is a flex box) but keeps the name and the host
+    // apart in the visible text, which the accessible name has to contain.
+    b.append(el('span', '', `+ ${s.name}`), ' ', el('span', 'cx-suggest-host', s.hosts.join(', ')))
       b.addEventListener('click', async () => {
         if (await grant(s.hosts)) void render()
       })

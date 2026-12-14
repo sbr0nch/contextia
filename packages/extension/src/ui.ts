@@ -240,7 +240,9 @@ export class Hud {
     mark.replaceChildren(markNode())
     this.label = el('span', '', 'Contextia')
     this.countEl = el('span', 'cx-count')
-    this.indicator.append(mark, this.label, this.countEl)
+    // The space is not drawn (this is a flex box) but keeps the label and the count two
+    // words, so the visible text reads "Blocked 2" and matches the accessible name.
+    this.indicator.append(mark, this.label, ' ', this.countEl)
     this.indicator.addEventListener('click', () => this.setOpen(!this.open))
     this.indicator.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
