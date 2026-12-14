@@ -775,8 +775,8 @@ var HOST = /^(?:\[[^\]]*\]|[^:/?#,]*)/;
 function isWeak(user, password) {
   return isDefaultPassword(password) || user.toLowerCase() === password.toLowerCase() || user !== "" && !isCredentialPair(`${user}:${password}`);
 }
-function carriesPassword(url) {
-  const credentials = url.slice(url.indexOf("://") + 3);
+function carriesPassword(url2) {
+  const credentials = url2.slice(url2.indexOf("://") + 3);
   const colon = credentials.indexOf(":");
   const sign = credentials.indexOf("@");
   const user = credentials.slice(0, colon);
@@ -918,7 +918,7 @@ var genericHighEntropy = {
 };
 
 // packages/engine/src/detectors/internal-hostname.ts
-var RE11 = /\b(?=[a-z0-9.-]{0,253}\.(?:internal|local|corp|lan|intranet)\b)(?:(?=[a-z0-9])(?=([a-z0-9-]{1,63}))\1(?<=[a-z0-9])\.){1,127}(?:internal|local|corp|lan|intranet)\b/gi;
+var RE11 = /\b(?=[a-z0-9.-]{0,253}\.(?:internal|intern|local|localdomain|corp|lan|intranet)\b)(?:(?=[a-z0-9])(?=([a-z0-9-]{1,63}))\1(?<=[a-z0-9])\.){1,127}(?:internal|intern|local|localdomain|corp|lan|intranet)\b/gi;
 var internalHostname = {
   id: "internal_hostname",
   label: "Internal hostname",
@@ -926,8 +926,8 @@ var internalHostname = {
   defaultEnabled: false,
   scan: (text) => matchAll(RE11, text),
   fixtures: {
-    positives: ["db01.internal", "app.server.corp", "gateway.intranet"],
-    negatives: ["example.com", "www.google.com", "just some plain text"]
+    positives: ["db01.internal", "app.server.corp", "gateway.intranet", "fs01.muster.intern", "nas.localdomain"],
+    negatives: ["example.com", "www.google.com", "just some plain text", "ganz intern besprochen", "the internship.internals"]
   }
 };
 
@@ -1205,7 +1205,8 @@ var stripeWebhookSecret = {
 };
 
 // packages/engine/src/detectors/credit-card.ts
-var CANDIDATE = /\b(?:\d[ -]?){13,19}\b/g;
+var RUN = /(?<![\w+])[2-6](?:[ -]?\d){12,}(?!\w|[ -]\d)/g;
+var MAX_EXTRA = 4;
 var creditCard = {
   id: "credit_card",
   label: "Credit card number",
@@ -1214,30 +1215,43 @@ var creditCard = {
   rationale: "A Luhn-valid card number. Sharing payment data with an AI assistant risks PCI exposure.",
   scan(text) {
     const out = [];
-    for (const m of text.matchAll(CANDIDATE)) {
-      const digits = m[0].replace(/[ -]/g, "");
-      if (digits.length >= 13 && digits.length <= 19 && luhn(digits)) {
-        const start = m.index;
-        out.push({ start, end: start + m[0].length, match: m[0] });
-      }
+    for (const m of text.matchAll(RUN)) {
+      const end = cardEnd(m[0]);
+      if (end > 0) out.push({ start: m.index, end: m.index + end, match: m[0].slice(0, end) });
     }
     return out;
   },
   fixtures: {
-    positives: ["4242424242424242", "4111 1111 1111 1111", "5555-5555-5555-4444"],
+    positives: ["4242424242424242", "4111 1111 1111 1111", "5555-5555-5555-4444", "Karte 4111 1111 1111 1111 12 27"],
     negatives: [
       "4242424242424241",
       // fails Luhn
       "4111111111111112",
       // fails Luhn
-      "order 12345 placed today"
+      "order 12345 placed today",
       // too short to be a card
+      "Tel. 0049 160 01750184",
+      // a phone number, starts with 0
+      "AHV 756 5800 5200 95",
+      // an AHV number, starts with 7
+      "Referenz 41 11111 11111 11111 10000 00000"
+      // a long reference whose first 16 digits pass Luhn
     ]
   }
 };
+function cardEnd(run) {
+  const total = run.replace(/\D/g, "").length;
+  if (total <= 19 && luhn(run.replace(/\D/g, ""))) return run.length;
+  let digits = 0;
+  for (let i = 0; i < run.length; i++) {
+    if (/\d/.test(run[i])) digits++;
+    else if (digits >= 13 && digits <= 19 && total - digits <= MAX_EXTRA && luhn(run.slice(0, i).replace(/\D/g, ""))) return i;
+  }
+  return 0;
+}
 
 // packages/engine/src/detectors/iban.ts
-var CANDIDATE2 = /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g;
+var CANDIDATE = /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g;
 var GROUPED = /\b[A-Z]{2}\d{2}(?:[ \u00a0][A-Z0-9]{4}){2,7}(?:[ \u00a0][A-Z0-9]{1,3})?\b/g;
 function mod97Valid(iban2) {
   const rearranged = iban2.slice(4) + iban2.slice(0, 4);
@@ -1257,7 +1271,7 @@ var iban = {
   rationale: "A checksum-valid bank account number (IBAN); treat as personal financial data.",
   scan(text) {
     const out = [];
-    for (const m of text.matchAll(CANDIDATE2)) {
+    for (const m of text.matchAll(CANDIDATE)) {
       if (mod97Valid(m[0])) {
         const start = m.index;
         out.push({ start, end: start + m[0].length, match: m[0] });
@@ -1885,7 +1899,7 @@ var WORD3 = /\b[A-Za-z]{3,8}\b/g;
 var GAP = /^[\s,]*(?:\d{1,2}[.):]?\s+)?$/;
 var SEPARATED = /[\s,]/;
 var LENGTHS = [24, 21, 18, 15, 12];
-var CANDIDATE3 = /(?<![A-Za-z0-9_])[A-Za-z]{3,8}(?:[\s,]+(?:\d{1,2}[.):]?\s+)?[A-Za-z]{3,8}(?![A-Za-z0-9_])){11,}/g;
+var CANDIDATE2 = /(?<![A-Za-z0-9_])[A-Za-z]{3,8}(?:[\s,]+(?:\d{1,2}[.):]?\s+)?[A-Za-z]{3,8}(?![A-Za-z0-9_])){11,}/g;
 function validPhrase(indices) {
   const bits = indices.length * 11;
   const checksumBits = bits / 33;
@@ -1939,7 +1953,7 @@ var seedPhrase = {
   rationale: "A recovery phrase restores the whole wallet anywhere; it cannot be changed, only the funds moved first.",
   scan(text) {
     const out = [];
-    for (const c of text.matchAll(CANDIDATE3)) {
+    for (const c of text.matchAll(CANDIDATE2)) {
       const from = c.index;
       let run = [];
       let last = -1;
@@ -2071,7 +2085,7 @@ var sessionCookie = {
 };
 
 // packages/engine/src/detectors/us-ssn.ts
-var CANDIDATE4 = /\b(\d{3})[- ](\d{2})[- ](\d{4})\b/g;
+var CANDIDATE3 = /\b(\d{3})[- ](\d{2})[- ](\d{4})\b/g;
 function isValidSsn(area, group, serial) {
   const a = Number(area);
   if (a === 0 || a === 666 || a >= 900) return false;
@@ -2086,7 +2100,7 @@ var usSsn = {
   rationale: "A structurally valid US SSN. Sharing it with an AI assistant risks exposing personal identity data.",
   scan(text) {
     const out = [];
-    for (const m of text.matchAll(CANDIDATE4)) {
+    for (const m of text.matchAll(CANDIDATE3)) {
       if (!isValidSsn(m[1], m[2], m[3])) continue;
       const start = m.index;
       out.push({ start, end: start + m[0].length, match: m[0] });
@@ -2143,7 +2157,7 @@ function verhoeffValid(num) {
   }
   return c === 0;
 }
-var CANDIDATE5 = /\b[2-9]\d{3}\s?\d{4}\s?\d{4}\b/g;
+var CANDIDATE4 = /\b[2-9]\d{3}\s?\d{4}\s?\d{4}\b/g;
 var indiaAadhaar = {
   id: "india_aadhaar",
   label: "India Aadhaar number",
@@ -2152,7 +2166,7 @@ var indiaAadhaar = {
   rationale: "A Verhoeff-valid Aadhaar number. Sharing national ID data with an AI assistant risks personal-data exposure.",
   scan(text) {
     const out = [];
-    for (const m of text.matchAll(CANDIDATE5)) {
+    for (const m of text.matchAll(CANDIDATE4)) {
       const digits = m[0].replace(/\s/g, "");
       if (digits.length === 12 && verhoeffValid(digits)) {
         out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
@@ -2332,9 +2346,9 @@ function isWordPressSalt(name, value2) {
 }
 var XML = /<([A-Za-z][\w.:-]{0,63})>([^<\s]{1,256})<\/\1>/g;
 var ADD = /<add[ \t]+key[ \t]*=[ \t]*"([^"\r\n]{1,80})"[ \t]+value[ \t]*=[ \t]*"([^"\r\n]{1,256})"/gi;
-function isCodeAssignment(text, nameStart, separator, valueStart, value2) {
+function isCodeAssignment(text, nameStart, separator2, valueStart, value2) {
   if (/[([]/.test(text[valueStart + value2.length] ?? "")) return true;
-  if (!/^[A-Za-z_$][\w$]*$/.test(value2) || !/[ \t]=|=[ \t]/.test(separator)) return false;
+  if (!/^[A-Za-z_$][\w$]*$/.test(value2) || !/[ \t]=|=[ \t]/.test(separator2)) return false;
   return nameStart > 0 && text[nameStart - 1] !== "\n";
 }
 var BARE_PASS = /^(?:pass|pw)$/i;
@@ -2635,18 +2649,18 @@ var SIGNED_AT = new RegExp(`${P2}X-(?:Amz|Goog)-Date=(\\d{4})(\\d{2})(\\d{2})T(\
 var VALID_FOR = new RegExp(`${P2}X-(?:Amz|Goog)-Expires=(\\d{1,7})(?!\\d)`, "i");
 var SAS_END = new RegExp(`${P2}se=(\\d{4})-(\\d{2})-(\\d{2})`, "i");
 var MONTH_YEAR = new RegExp(`${P2}expiry=(\\d{2})(?:%2F|/)(\\d{4})`, "i");
-function expiresAt(url) {
-  const s = EXPIRES.exec(url);
+function expiresAt(url2) {
+  const s = EXPIRES.exec(url2);
   if (s !== null) return Number(s[1]);
-  const at = SIGNED_AT.exec(url);
-  const valid = VALID_FOR.exec(url);
+  const at = SIGNED_AT.exec(url2);
+  const valid = VALID_FOR.exec(url2);
   if (at !== null && valid !== null) {
     const [, y, mo, d, h, mi, se] = at.map(Number);
     return Date.UTC(y, mo - 1, d, h, mi, se) / 1e3 + Number(valid[1]);
   }
-  const sas = SAS_END.exec(url);
+  const sas = SAS_END.exec(url2);
   if (sas !== null) return Date.UTC(Number(sas[1]), Number(sas[2]) - 1, Number(sas[3]) + 1) / 1e3;
-  const my = MONTH_YEAR.exec(url);
+  const my = MONTH_YEAR.exec(url2);
   if (my !== null) return Date.UTC(Number(my[2]), Number(my[1]), 1) / 1e3;
   return null;
 }
@@ -3552,6 +3566,232 @@ var generated = [
   }
 ];
 
+// packages/engine/src/detectors/switzerland.ts
+var AHV = /(?<!\d)756(?:[ .\u00a0]?\d){10}(?!\d)/g;
+function ean13Valid(d) {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += (d.charCodeAt(i) - 48) * (i % 2 === 0 ? 1 : 3);
+  return (10 - sum % 10) % 10 === d.charCodeAt(12) - 48;
+}
+var swissAhv = {
+  id: "swiss_ahv",
+  label: "Swiss social security number (AHV/AVS)",
+  severity: "warning",
+  defaultEnabled: false,
+  rationale: "A checksum-valid AHV/AVS number identifies one insured person for life; it is personal data.",
+  scan(text) {
+    const out = [];
+    for (const m of text.matchAll(AHV)) {
+      if (ean13Valid(m[0].replace(/[ .\u00a0]/g, ""))) out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+    }
+    return out;
+  },
+  fixtures: {
+    positives: ["AHV-Nr.: 756.1234.5678.97", "7561234567897", "numero AVS 756 1234 5678 97", "AHV 756.1234.5678 97"],
+    negatives: ["756.1234.5678.98", "Bestellung 7561234 vom 12.03.", "17561234567897", "756.1234.5678.9"]
+  }
+};
+var UID = /\bCHE[- \u00a0]?(\d{3})([. \u00a0]?)(\d{3})\2(\d{3})(?!\d)/g;
+var UID_WEIGHTS = [5, 4, 3, 2, 7, 6, 5, 4];
+function uidValid(nine) {
+  let sum = 0;
+  for (let i = 0; i < 8; i++) sum += (nine.charCodeAt(i) - 48) * UID_WEIGHTS[i];
+  const check = 11 - sum % 11;
+  return check !== 10 && (check === 11 ? 0 : check) === nine.charCodeAt(8) - 48;
+}
+var swissUid = {
+  id: "swiss_uid",
+  label: "Swiss business identification number (UID)",
+  severity: "warning",
+  defaultEnabled: false,
+  rationale: "A checksum-valid UID names one company; for a sole proprietorship it names a person.",
+  scan(text) {
+    const out = [];
+    for (const m of text.matchAll(UID)) {
+      if (uidValid(m[1] + m[3] + m[4])) out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+    }
+    return out;
+  },
+  fixtures: {
+    positives: ["CHE-116.281.710", "UID CHE116281710", "CHE 116 281 710 MWST", "IDE CHE-116.281.710 TVA"],
+    negatives: ["CHE-123.456.789", "CHE-116.281.711", "CHE-116.281.7101", "CHE-116 281.710"]
+  }
+};
+var DE_WORD = "(?:[Ss]tra(?:ss|\xDF)e|[Ss]tr\\.|[Gg]asse|[Ww]eg|[Pp]latz|[Aa]llee|[Qq]uai|[Rr]ing|[Rr]ain|[Gg]raben|[Hh]alde|[Ss]teig)";
+var DE_STREET = `(?:\\p{Lu}[\\p{Ll}-]+[ \\u00a0])?\\p{Lu}[\\p{L}-]*${DE_WORD}`;
+var PARTICLE = "(?:della|delle|dello|dei|degli|del|di|da|dal|al|alla|san|santa|de|du|des|la|le|les|d'|l')";
+var NAME_WORDS = `(?:(?:\\p{Lu}[\\p{L}'.-]*|${PARTICLE})[ \\u00a0]+){1,5}`;
+var IT_FR_STREET = `(?:Via|Viale|Vicolo|Piazza|Piazzale|Piazzetta|Corso|Largo|Contrada|Salita|Riva|Lungolago|Rue|Avenue|Av\\.|Chemin|Ch\\.|Route|Rte|Place|Boulevard|Quai|Impasse|All\xE9e|Ruelle)[ \\u00a0]+${NAME_WORDS}`;
+var BOX = "(?:Postfach|Case postale|Casella postale|P\\.?O\\.? Box)[ \\u00a0]+";
+var NUMBER = "\\d{1,4}[a-z]?(?:[ \\u00a0]?[-/][ \\u00a0]?\\d{1,4}[a-z]?)?";
+var TOWN_WORD = "\\p{Lu}[\\p{L}'-]*";
+var TOWN_START = "(?:(?:St|Ste|Sta)\\.[ \\u00a0]?|(?:Sankt|Bad|La|Le|Les|Val|San|Santa|Monte)[ \\u00a0])";
+var TOWN = `${TOWN_START}?${TOWN_WORD}(?:[ \\u00a0](?:am|an der|bei|im|ob|sur|sous|sul)[ \\u00a0]${TOWN_WORD})?`;
+var POSTCODE = `(?:,[ \\u00a0]*|[ \\u00a0]*\\r?\\n[ \\u00a0]*)(?:(?:CH|LI|FL|D|A)-)?\\d{4,5}[ \\u00a0]+${TOWN}`;
+var STREET_ADDRESS = new RegExp(
+  `(?<![\\p{L}\\d])(?:${DE_STREET}[ \\u00a0]|${IT_FR_STREET}|${BOX})${NUMBER}(?![\\p{L}\\d])(?:${POSTCODE})?`,
+  "gu"
+);
+var streetAddress = {
+  id: "street_address",
+  label: "Street address",
+  severity: "warning",
+  defaultEnabled: false,
+  rationale: "A street and house number locate a home or an office; with a name next to them they are personal data.",
+  scan(text) {
+    const out = [];
+    for (const m of text.matchAll(STREET_ADDRESS)) out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+    return out;
+  },
+  fixtures: {
+    positives: [
+      "Lieferadresse: Bahnhofstrasse 12, 8001 Z\xFCrich",
+      "Seefeldstrasse 5\n8008 Z\xFCrich",
+      "Via Nassa 5, 6900 Lugano",
+      "Rue du March\xE9 10, CH-1204 Gen\xE8ve",
+      "Postfach 1234, 8021 Z\xFCrich",
+      "Hauptstra\xDFe 5",
+      "Bahnhofstrasse 105, 9000 St. Gallen",
+      "Seestrasse 3, 8260 Stein am Rhein."
+    ],
+    negatives: ["an der Bahnhofstrasse gibt es viele L\xE4den", "Treffen in 8001 Z\xFCrich", "Die Hauptstrasse ist 3 Wochen gesperrt", "Via email ti mando 3 file"]
+  }
+};
+
+// packages/engine/src/detectors/dach-phone.ts
+var S = "[ ./\\u00a0-]?";
+var NOT_BEFORE = "(?<![\\w+./-])";
+var NOT_AFTER = "(?![\\w-]|[./]\\d)";
+var CC = (code) => `(?:\\+|00)${code}[ \\u00a0]?(?:\\(0\\)[ \\u00a0]?)?`;
+var INTERNATIONAL = new RegExp(
+  NOT_BEFORE + `(?:${CC("41")}[1-9]\\d(?:${S}\\d){7}|${CC("423")}[2-9](?:${S}\\d){6}|${CC("49")}[1-9](?:${S}\\d){5,12}|${CC("43")}[1-9](?:${S}\\d){3,12})` + NOT_AFTER,
+  "g"
+);
+var SWISS_GROUPED = new RegExp(`${NOT_BEFORE}0[2-9]\\d[ /\\u00a0.]\\d{3}[ .\\u00a0]\\d{2}[ .\\u00a0]\\d{2}${NOT_AFTER}`, "g");
+var MOBILE2 = new RegExp(`${NOT_BEFORE}0(?:1[5-7]\\d{1,2}|6[5-9]\\d)[ ./\\u00a0-]?\\d{3,4}(?:[ \\u00a0-]?\\d{3,5})?${NOT_AFTER}`, "g");
+var NATIONAL = new RegExp(`${NOT_BEFORE}0[1-9]\\d{0,4}(?:${S}\\d){4,10}${NOT_AFTER}`, "g");
+var PHONE_WORDS = /\b(?:tel|tél|telefon|telefono|téléphone|telephone|phone|fon|fax|mobil|mobile|handy|natel|cell|cellulare|cellphone|rufnummer|durchwahl|erreichbar|anrufen|zurückrufen|rückruf|whats ?app|sms|recapito|chiamare|chiamami|call)\b/i;
+var digitCount = (s) => s.replace(/\D/g, "").length;
+var isService = (m) => /^0(?:800|84\d|90\d)/.test(m.replace(/\D/g, ""));
+var dachPhone = {
+  id: "dach_phone",
+  label: "Phone number (CH, LI, DE, AT)",
+  severity: "warning",
+  defaultEnabled: false,
+  rationale: "A phone number reaches one person or one desk directly; it is personal data.",
+  scan(text) {
+    const out = [];
+    const add = (start, match) => {
+      if (out.some((o) => o.start < start + match.length && start < o.end)) return;
+      out.push({ start, end: start + match.length, match });
+    };
+    for (const m of text.matchAll(INTERNATIONAL)) add(m.index, m[0]);
+    for (const m of text.matchAll(SWISS_GROUPED)) if (!isService(m[0])) add(m.index, m[0]);
+    for (const m of text.matchAll(MOBILE2)) if (digitCount(m[0]) >= 10) add(m.index, m[0]);
+    if (PHONE_WORDS.test(text)) {
+      for (const m of text.matchAll(NATIONAL)) {
+        const n = digitCount(m[0]);
+        if (n < 8 || n > 12 || isService(m[0])) continue;
+        if (namedNear(text, m.index, m.index + m[0].length, PHONE_WORDS)) add(m.index, m[0]);
+      }
+    }
+    return out.sort((a, b) => a.start - b.start);
+  },
+  fixtures: {
+    positives: [
+      "Natel +41 79 412 33 18",
+      "+41 (0)44 268 11 90",
+      "0041 79 412 33 18",
+      "erreichbar unter 079 412 33 18",
+      "Telefon 044/268 11 90",
+      "Tel. +423 232 18 40",
+      "Handy 0151 23456789",
+      "Tel. 030 12345678",
+      "mobil 0664 1234567",
+      "+43 1 5134567"
+    ],
+    negatives: [
+      "Rechnung Nr. 0441234567 bezahlt",
+      "am 01.02.2024 um 12:30",
+      "Betrag CHF 1 234 567.00",
+      "Gratisnummer 0800 123 456",
+      "Version 0.79.412.33",
+      "+41 79 412 33"
+    ]
+  }
+};
+
+// packages/engine/src/detectors/network.ts
+var URL3 = /\b(?:(?:https?|ftp):\/\/|www\.(?=[a-z0-9-]+\.[a-z]))[^\s<>"'`]+/gi;
+var TRAILING = /[.,;:!?'"»]$/;
+function trimUrl(u) {
+  for (; ; ) {
+    if (TRAILING.test(u)) u = u.slice(0, -1);
+    else if (/[)\]}]$/.test(u)) {
+      const close = u.at(-1);
+      const open = close === ")" ? "(" : close === "]" ? "[" : "{";
+      if (u.split(open).length >= u.split(close).length) return u;
+      u = u.slice(0, -1);
+    } else return u;
+  }
+}
+var url = {
+  id: "url",
+  label: "Web address (URL)",
+  severity: "warning",
+  defaultEnabled: false,
+  rationale: "A web address can name a customer, an internal system or a record (a ticket, an invoice id).",
+  scan(text) {
+    const out = [];
+    for (const m of text.matchAll(URL3)) {
+      const u = trimUrl(m[0]);
+      if (!/[a-z0-9]\.[a-z]|\/\/[a-z0-9-]+(?::\d+)?(?:\/|$)/i.test(u)) continue;
+      out.push({ start: m.index, end: m.index + u.length, match: u });
+    }
+    return out;
+  },
+  fixtures: {
+    positives: ["siehe https://kunden.example.com/ticket?id=4711", "Details unter https://www.example.org/agb.", "(Link: https://example.net/x/y)", "vedi www.example.net/supporto", "https://en.wikipedia.org/wiki/Bern_(Stadt)"],
+    negatives: ["just https:// and nothing", "www dot example", "the file www.txt"]
+  }
+};
+var OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+var IPV4 = new RegExp(`(?<![\\w.]|(?<!::[fF]{4}):)${OCTET}(?:\\.${OCTET}){3}(?![\\w]|\\.\\d)`, "g");
+var VERSION_BEFORE = /\b(?:version|versione|ver\.?|build|release|v)[ :]*$/i;
+var PRIVATE = /^(?:10\.|127\.|0\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|255\.255\.255\.255$)/;
+var IPV6 = /(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}(?:[0-9a-f]{1,4}|:)(?!\w|\.\w|:(?!\d{1,5}(?!\w|:|\.\w)))/gi;
+function ipv6Valid(s) {
+  const halves = s.split("::");
+  if (halves.length > 2) return false;
+  const groups = halves.flatMap((h) => h === "" ? [] : h.split(":"));
+  if (groups.some((g) => g.length === 0 || g.length > 4)) return false;
+  if (groups.length < 3) return false;
+  return halves.length === 2 ? groups.length < 8 : groups.length === 8;
+}
+var ipAddress = {
+  id: "ip_address",
+  label: "IP address (public)",
+  severity: "warning",
+  defaultEnabled: false,
+  rationale: "A public IP address can identify a person or their connection; it is personal data under the GDPR and the Swiss FADP.",
+  scan(text) {
+    const out = [];
+    for (const m of text.matchAll(IPV4)) {
+      if (PRIVATE.test(m[0])) continue;
+      if (VERSION_BEFORE.test(text.slice(Math.max(0, m.index - 12), m.index))) continue;
+      out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+    }
+    for (const m of text.matchAll(IPV6)) {
+      if (ipv6Valid(m[0])) out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  },
+  fixtures: {
+    positives: ["Login von 203.0.113.42 fehlgeschlagen", "client 2001:db8::8a2e:370:7334 connected", "2001:0db8:85a3:0000:0000:8a2e:0370:7334", "from 198.51.100.7:443", "refused (2001:0db8:3f29:fe7c:709a:e7fd:f401:b5b4:5432)"],
+    negatives: ["Update auf Version 1.2.3.4", "OID 1.3.6.1.4.1.311", "MAC 00:1A:2B:3C:4D:5E", "Start 12:30:45", "DB auf 10.20.30.40", "loopback ::1", "std::vector", "999.1.1.1"]
+  }
+};
+
 // packages/engine/src/detectors/index.ts
 var detectors = [
   awsAccessKeyId,
@@ -3602,6 +3842,12 @@ var detectors = [
   italyPartitaIva,
   italyIdCard,
   italyPhone,
+  swissAhv,
+  swissUid,
+  dachPhone,
+  streetAddress,
+  ipAddress,
+  url,
   ...europe,
   ...generated
 ];
@@ -3612,6 +3858,11 @@ var PERSONAL_DATA = [
   "email",
   "phone_e164",
   "italy_phone",
+  "dach_phone",
+  "street_address",
+  "ip_address",
+  "swiss_ahv",
+  "swiss_uid",
   "credit_card",
   "iban",
   "italy_codice_fiscale",
@@ -4131,13 +4382,1058 @@ function customFindings(text, rules) {
   }
   return out;
 }
+
+// packages/engine/src/dictionary.ts
+function fold(word) {
+  return word.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").normalize("NFKD").replace(/[̀-ͯ]/g, "");
+}
+var WORD4 = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+var GAP2 = /^[ \t \-–.&/]{1,3}$/;
+function tokenize(text) {
+  const out = [];
+  for (const m of text.matchAll(WORD4)) {
+    const first = m[0][0];
+    out.push({ start: m.index, end: m.index + m[0].length, folded: fold(m[0]), capital: first !== first.toLowerCase() });
+  }
+  return out;
+}
+var termKey = (term) => tokenize(term).map((t) => t.folded).join(" ");
+function budgetFor(length) {
+  return length >= 11 ? 2 : length >= 6 ? 1 : 0;
+}
+function compileDictionary(entries, opts = {}) {
+  const exact = /* @__PURE__ */ new Map();
+  const fuzzy = /* @__PURE__ */ new Map();
+  let size = 0;
+  for (const entry of entries) {
+    const words2 = tokenize(entry.term).map((t) => t.folded);
+    if (words2.length === 0) continue;
+    const entity = entry.entity === void 0 ? [] : tokenize(entry.entity).map((t) => t.folded);
+    const key = (entity.length > 0 ? entity : words2).join(" ");
+    const first = entry.term.trim()[0];
+    const c = {
+      entry,
+      words: words2,
+      capital: !opts.anyCase && first !== first.toLowerCase(),
+      budget: entry.fuzzy ? budgetFor(words2.join("").length) : 0,
+      key
+    };
+    const add = (map, k) => {
+      const list = map.get(k);
+      if (list) list.push(c);
+      else map.set(k, [c]);
+    };
+    add(exact, words2[0]);
+    if (c.budget > 0) add(fuzzy, words2[0][0]);
+    size++;
+  }
+  return { exact, fuzzy, size };
+}
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev2 = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      cur.push(v);
+      if (v < best) best = v;
+    }
+    if (best > max) return max + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+var FUZZY_LIMIT = 3e5;
+function matchAt(text, tokens, i, c, allowFuzzy) {
+  if (i + c.words.length > tokens.length) return -1;
+  if (c.capital && !tokens[i].capital) return -1;
+  let edits = 0;
+  for (let k = 0; k < c.words.length; k++) {
+    const t = tokens[i + k];
+    if (k > 0 && !GAP2.test(text.slice(tokens[i + k - 1].end, t.start))) return -1;
+    const w = c.words[k];
+    if (t.folded === w) continue;
+    if (!allowFuzzy || c.budget === 0 || w.length < 5 || t.folded[0] !== w[0]) return -1;
+    const cap = Math.min(c.budget - edits, budgetFor(w.length + 1));
+    const d = editDistance(t.folded, w, cap);
+    if (d > cap) return -1;
+    edits += d;
+  }
+  return edits;
+}
+function dictionaryMatches(text, dict) {
+  const out = [];
+  if (dict.size === 0) return out;
+  const tokens = tokenize(text);
+  for (let i = 0; i < tokens.length; ) {
+    const t = tokens[i];
+    const allowFuzzy = t.start < FUZZY_LIMIT;
+    const candidates = [...dict.exact.get(t.folded) ?? [], ...allowFuzzy && t.folded.length >= 5 ? dict.fuzzy.get(t.folded[0]) ?? [] : []];
+    let best = null;
+    for (const c of candidates) {
+      const edits = matchAt(text, tokens, i, c, allowFuzzy);
+      if (edits < 0) continue;
+      if (!best || c.words.length > best.c.words.length || c.words.length === best.c.words.length && edits < best.edits) best = { c, edits };
+    }
+    if (!best) {
+      i++;
+      continue;
+    }
+    const last = tokens[i + best.c.words.length - 1];
+    out.push({ start: t.start, end: last.end, entry: best.c.entry, key: best.c.key, edits: best.edits });
+    i += best.c.words.length;
+  }
+  return out;
+}
+function dictionaryFindings(text, dict) {
+  return dictionaryMatches(text, dict).map((m) => ({
+    id: `dictionary:${m.start}:${m.end}`,
+    type: "dictionary",
+    label: m.entry.label ?? `Your list: ${m.entry.category}`,
+    severity: "warning",
+    start: m.start,
+    end: m.end,
+    match: text.slice(m.start, m.end),
+    rationale: m.edits === 0 ? "Matched a name in your list." : "Matched a name in your list, spelled slightly differently.",
+    category: m.entry.category,
+    entity: m.key
+  }));
+}
+var MAX_ENTRIES = 2e4;
+var HEADER2 = /* @__PURE__ */ new Set(["term", "terms", "begriff", "begriffe", "termine", "termini", "terme", "name", "nome", "nom", "value", "wert", "valore", "valeur", "eintrag"]);
+var FUZZY_WORDS = /* @__PURE__ */ new Set(["fuzzy", "aehnlich", "ahnlich", "simile", "approx", "approximate", "yes", "ja", "si", "oui", "1", "true", "x"]);
+var EXACT_WORDS = /* @__PURE__ */ new Set(["", "exact", "exakt", "genau", "esatto", "exact match", "no", "nein", "non", "0", "false"]);
+function records(csv, sep) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
+    if (quoted) {
+      if (ch === '"' && csv[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"' && field.trim() === "") {
+      field = "";
+      quoted = true;
+    } else if (ch === sep) {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else if (ch !== "\r") field += ch;
+  }
+  row.push(field);
+  rows.push(row);
+  return rows;
+}
+function separator(csv) {
+  const line = csv.split("\n", 1)[0].replace(/"[^"]*"/g, "");
+  const counts = [",", ";", "	"].map((s) => [s, line.split(s).length - 1]);
+  counts.sort((a, b) => b[1] - a[1]);
+  return counts[0][1] > 0 ? counts[0][0] : ",";
+}
+function cleanCategory(raw) {
+  const c = fold(raw.trim()).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
+  return /^[A-Z]/.test(c) ? c : "TERM";
+}
+function parseDictionaryCsv(csv) {
+  const text = csv.replace(/^﻿/, "");
+  const rows = records(text, separator(text));
+  const entries = [];
+  const errors = [];
+  const seen = /* @__PURE__ */ new Set();
+  rows.forEach((cells, n) => {
+    const line = n + 1;
+    const term = cells[0].trim();
+    if (term === "" && cells.every((c) => c.trim() === "")) return;
+    if (n === 0 && HEADER2.has(fold(term))) return;
+    if (term.replace(/[^\p{L}\p{N}]/gu, "").length < 2) return void errors.push(`line ${line}: "${term}" is too short to match safely`);
+    if (term.length > 200) return void errors.push(`line ${line}: longer than 200 characters`);
+    const match = fold((cells[2] ?? "").trim());
+    if (!FUZZY_WORDS.has(match) && !EXACT_WORDS.has(match)) errors.push(`line ${line}: "${cells[2].trim()}" is not exact or fuzzy; read as exact`);
+    const key = tokenize(term).map((t) => t.folded).join(" ");
+    if (seen.has(key)) return;
+    if (entries.length >= MAX_ENTRIES) return void errors.push(`line ${line}: more than ${MAX_ENTRIES} entries; the rest were left out`);
+    seen.add(key);
+    entries.push({ term, category: cleanCategory(cells[1] ?? ""), fuzzy: FUZZY_WORDS.has(match) });
+  });
+  return { entries, errors };
+}
+
+// packages/engine/src/pseudonymize.ts
+var CATEGORY = {
+  email: "EMAIL",
+  phone_e164: "PHONE",
+  italy_phone: "PHONE",
+  dach_phone: "PHONE",
+  iban: "IBAN",
+  credit_card: "CARD",
+  swiss_ahv: "AHV",
+  swiss_uid: "UID",
+  street_address: "ADDRESS",
+  ip_address: "IP",
+  private_ip: "IP",
+  url: "URL",
+  internal_hostname: "HOST",
+  italy_codice_fiscale: "TAX_ID",
+  germany_steuer_id: "TAX_ID",
+  italy_partita_iva: "VAT_ID",
+  italy_id_card: "ID_NUMBER",
+  spain_dni: "ID_NUMBER",
+  france_nir: "ID_NUMBER",
+  uk_nino: "ID_NUMBER",
+  us_ssn: "ID_NUMBER",
+  us_itin: "ID_NUMBER",
+  india_aadhaar: "ID_NUMBER",
+  india_pan: "ID_NUMBER",
+  custom: "TERM"
+};
+var PERSONAL = new Set(Object.values(CATEGORY).filter((c) => c !== "TERM"));
+function categoryOf(f) {
+  return f.category ?? CATEGORY[f.type] ?? (f.type.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "SECRET");
+}
+var isPersonalCategory = (category) => PERSONAL.has(category);
+function identityOf(category, value2) {
+  switch (category) {
+    case "EMAIL":
+    case "HOST":
+    case "IP":
+      return value2.toLowerCase();
+    case "URL":
+      return value2.toLowerCase().replace(/\/+$/, "");
+    case "PHONE":
+      return value2.replace(/\D/g, "").slice(-9);
+    case "IBAN":
+    case "CARD":
+    case "AHV":
+    case "UID":
+    case "TAX_ID":
+    case "VAT_ID":
+    case "ID_NUMBER":
+      return value2.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+    case "ADDRESS":
+    case "TERM":
+      return fold(value2).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
+    default:
+      return value2;
+  }
+}
+function pseudonymSpans(findings) {
+  return clusterOverlaps(findings).map((c) => ({ start: c.start, end: c.end, category: categoryOf(c.pick), finding: c.pick }));
+}
+var PLACEHOLDER3 = /\[([A-Z][A-Z0-9_]*)_(\d+)\]/g;
+var Pseudonymizer = class _Pseudonymizer {
+  /** category + identity → placeholder */
+  byIdentity = /* @__PURE__ */ new Map();
+  /** placeholder → the value as it was first written */
+  originals = /* @__PURE__ */ new Map();
+  /** how many placeholders each category has handed out */
+  counts = /* @__PURE__ */ new Map();
+  /** How many different values have a placeholder. */
+  get size() {
+    return this.originals.size;
+  }
+  /** The placeholder for a value, the same one every time the same value comes back. */
+  placeholderFor(category, value2, entity) {
+    const id = `${category}\0${entity ?? identityOf(category, value2)}`;
+    const known = this.byIdentity.get(id);
+    if (known) return known;
+    const n = (this.counts.get(category) ?? 0) + 1;
+    this.counts.set(category, n);
+    const placeholder = `[${category}_${n}]`;
+    this.byIdentity.set(id, placeholder);
+    this.originals.set(placeholder, value2);
+    return placeholder;
+  }
+  /** Replace every finding in `text` by its placeholder. Overlapping findings become one placeholder. */
+  pseudonymize(text, findings) {
+    let out = "";
+    let cursor = 0;
+    const replacements = [];
+    for (const s of pseudonymSpans(findings)) {
+      const value2 = text.slice(s.start, s.end);
+      const whole = s.finding.start === s.start && s.finding.end === s.end;
+      const placeholder = this.placeholderFor(s.category, value2, whole ? s.finding.entity : void 0);
+      out += text.slice(cursor, s.start);
+      replacements.push({ start: out.length, end: out.length + placeholder.length, category: s.category, placeholder });
+      out += placeholder;
+      cursor = s.end;
+    }
+    return { text: out + text.slice(cursor), replacements };
+  }
+  /**
+   * Put the values back: every placeholder this pseudonymizer handed out is replaced by the value
+   * it stands for. Placeholders it did not hand out ([EMAIL_9] typed by someone) are left as they are.
+   */
+  rehydrate(text) {
+    return text.replace(PLACEHOLDER3, (p) => this.originals.get(p) ?? p);
+  }
+  /** The value a placeholder stands for, as it was first written. Undefined for one it did not hand out. */
+  valueOf(placeholder) {
+    return this.originals.get(placeholder);
+  }
+  /** Where `text` holds placeholders this pseudonymizer handed out. Others are not listed. */
+  find(text) {
+    const found = [];
+    for (const m of text.matchAll(PLACEHOLDER3)) {
+      if (this.originals.has(m[0])) found.push({ placeholder: m[0], start: m.index, end: m.index + m[0].length });
+    }
+    return found;
+  }
+  /**
+   * A copy with the same placeholders, to change without changing this one: pseudonymizing a text
+   * on the copy shows which placeholders it would get, and the next value here still gets the
+   * number it would have had.
+   */
+  copy() {
+    const c = new _Pseudonymizer();
+    for (const [k, v] of this.byIdentity) c.byIdentity.set(k, v);
+    for (const [k, v] of this.originals) c.originals.set(k, v);
+    for (const [k, v] of this.counts) c.counts.set(k, v);
+    return c;
+  }
+  /** The placeholders handed out, in order, with their category. Values are not included. */
+  placeholders() {
+    return [...this.originals.keys()].map((placeholder) => ({ placeholder, category: placeholder.slice(1, placeholder.lastIndexOf("_")) }));
+  }
+  /** Forget every value: the next one starts again at _1. */
+  clear() {
+    this.byIdentity.clear();
+    this.originals.clear();
+    this.counts.clear();
+  }
+};
+
+// packages/engine/src/classify.ts
+var PHRASE = 55;
+var WORD5 = 35;
+var HINT = 15;
+var CONFIDENTIAL_TERMS = [
+  ...[
+    "streng vertraulich",
+    "strikt vertraulich",
+    "h\xF6chst vertraulich",
+    "nur f\xFCr den internen gebrauch",
+    "nur zum internen gebrauch",
+    "nur f\xFCr internen gebrauch",
+    "gesch\xE4ftsgeheimnis",
+    "geheimhaltungsvereinbarung",
+    "streng geheim",
+    "strettamente riservato",
+    "strettamente confidenziale",
+    "ad uso interno",
+    "solo per uso interno",
+    "uso interno esclusivo",
+    "segreto aziendale",
+    "segreto industriale",
+    "accordo di riservatezza",
+    "strictly confidential",
+    "highly confidential",
+    "for internal use only",
+    "internal use only",
+    "internal only",
+    "trade secret",
+    "non-disclosure agreement",
+    "under nda",
+    "top secret",
+    "strictement confidentiel",
+    "usage interne",
+    "\xE0 usage interne",
+    "secret des affaires",
+    "accord de confidentialit\xE9"
+  ].map((term) => ({ term, weight: PHRASE })),
+  ...[
+    "vertraulich",
+    "vertrauliche",
+    "vertraulicher",
+    "geheim",
+    "nur intern",
+    "nda",
+    "riservato",
+    "riservata",
+    "riservati",
+    "confidenziale",
+    "confidenziali",
+    "confidential",
+    "confidentiel",
+    "confidentielle",
+    "betriebshandbuch",
+    "personaldossier",
+    "personalakte",
+    "lohnliste",
+    "lohnabrechnung",
+    "lohnausweis",
+    "busta paga",
+    "cedolino",
+    "payslip",
+    "payroll",
+    "bulletin de salaire"
+  ].map((term) => ({ term, weight: WORD5 })),
+  ...["intern", "interne", "internal", "interno", "interna"].map((term) => ({ term, weight: HINT }))
+];
+var CONFIDENTIAL_THRESHOLD = 50;
+var builtIn = compileDictionary(CONFIDENTIAL_TERMS.map((t) => ({ term: t.term, category: "CONFIDENTIAL", fuzzy: false })), { anyCase: true });
+var weightOf = new Map(CONFIDENTIAL_TERMS.map((t) => [t.term, t.weight]));
+function lineAround(text, start, end) {
+  const from = text.lastIndexOf("\n", start - 1) + 1;
+  const to = text.indexOf("\n", end);
+  return text.slice(from, to === -1 ? text.length : to);
+}
+function isStamp(text, start, end) {
+  const word = text.slice(start, end);
+  if (new RegExp("\\p{L}{5}", "u").test(word) && word === word.toUpperCase()) return true;
+  const line = lineAround(text, start, end);
+  if (line.replace(word, "").replace(/[\s\p{P}]/gu, "") === "") return true;
+  return /^[ \t]*[:–—-]/.test(text.slice(end, end + 4));
+}
+function classify(text, own = [], opts = {}) {
+  const lists = [];
+  if (opts.builtIn !== false) lists.push([builtIn, (t) => weightOf.get(t)]);
+  if (own.length > 0) {
+    const ownWeight = new Map(own.map((t) => [t.term, t.weight]));
+    lists.push([compileDictionary(own.map((t) => ({ term: t.term, category: "CONFIDENTIAL", fuzzy: false })), { anyCase: true }), (t) => ownWeight.get(t)]);
+  }
+  const best = /* @__PURE__ */ new Map();
+  for (const [dict, weight] of lists) {
+    for (const m of dictionaryMatches(text, dict)) {
+      if (/\?\s*$/.test(lineAround(text, m.start, m.end))) continue;
+      const base = weight(m.entry.term);
+      const stamp = isStamp(text, m.start, m.end);
+      const points = base < PHRASE && stamp ? Math.round(base * 1.5) : base;
+      const prev = best.get(m.entry.term);
+      if (!prev || points > prev.points) best.set(m.entry.term, { points, stamp, start: m.start, end: m.end });
+    }
+  }
+  const terms = [...best].map(([term, v]) => ({ term, ...v })).sort((a, b) => b.points - a.points);
+  const score = Math.min(100, terms.reduce((sum, t) => sum + t.points, 0));
+  return { score, terms };
+}
+
+// packages/engine/src/names.ts
+var HINT_LIMIT = 2e5;
+var WORD6 = /[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu;
+var FIRST_NAMES = new Set(
+  `
+  aaron adam adrian adriana agnes alain alba albert alberto alessandra alessandro alessia alex alexander alexandra alexandre alfred alice alina
+  amanda amelie amy ana andre andrea andreas andri andrew angela angelo anja ann anna anne annina antoine anton antonio armin arno aurelie aurora
+  barbara beat beatrice ben benjamin bernadette bernard bernhard bettina bianca brian brigitte bruno camille carla carlo carmen carol caroline
+  carolina catherine cecile celine chantal charlotte chiara chloe chris christa christian christina christine christoph christophe claudia claudio
+  colin conradin corina corinne cornelia cristina damian dan daniel daniela daniele dario dave david davide debora deborah delphine denise dennis
+  diana didier diego dominik dominique doris edith eduard edward elena elias elisa elisabeth elizabeth ella emanuel emanuele emil emilie emily
+  emma enrico eric erich erika erwin esther eva fabian fabienne fabio fabrizio federica federico felix filippo flavia flavio florian flurin franca
+  francesca francesco franco francois francoise frank franziska fred frederic fritz gabriel gabriela gabriele gabriella georg george gerard gerhard
+  gian giacomo gianluca gianni gilles giorgio giovanna giovanni giulia giulio giuseppe gregor guido guillaume hanna hannah hans hanspeter harry
+  heidi heinz helen helena helene henri henry hugo ilaria irene iris isabel isabella isabelle ivan ivo jacqueline jacques jakob james jan jana
+  janine jasmin jason jean jean-claude jean-francois jean-luc jean-marc jean-paul jean-pierre jennifer jeremy jerome jessica joachim joel johann
+  johanna johannes john jonas jonathan jose josef joseph josephine judith julia julian julie julien jurg juerg karin karl kaspar katharina kathrin
+  katja kevin kim klaus kurt ladina lara larissa laura laurence laurent lea leandro lena leo leon leonardo lia lidia lina linda lionel lisa livia
+  livio lorenz lorenzo louis luana luc luca lucas lucia lucie luigi luis luisa lukas manon manuel manuela marc marcel marcello marco margrit
+  margrith maria marianne marie marie-claire marina mario marion marisa markus marlies marta martha martin martina mary massimo mathias mathieu
+  matteo matthew matthias mattia maurice mauro max maxime melanie mia michael michel michela michele michelle mike mirco mirjam monica monika
+  monique moritz nadia nadine natalie nathalie nicola nicolas nicole niklaus nils nina noah noemi nora olga oliver olivia olivier otto pamela
+  paola paolo pascal pascale patricia patrick paul paula peter petra philipp philippe pia pierre pietro priska rachel rafael raffaele rahel
+  ramona raphael regina regula reto riccardo richard rita robert roberta roberto rocco roger roland rolf roman romano ronald rosa rosmarie ruedi
+  ruth sabina sabine sabrina samuel sandra sandro sara sarah sebastian sebastien selina seraina sergio severin silvan silvia silvio simon simona
+  simone sofia sonja sophie stefan stefania stefanie stefano steffi stephan stephane stephanie steven susanne sven sylvia sylvie tamara tanja
+  theo theresa thierry thomas tim timo tobias tom tommaso ueli urs ursina ursula valentin valentina valeria valerie vanessa vera verena victor
+  vincent vincenzo viola walter werner william yann yannick yves yvonne zoe
+  `.split(/\s+/).filter(Boolean)
+);
+var SURNAMES = new Set(
+  `
+  ackermann aebi aeschlimann amrein amstutz arnold bachmann bader baer b\xE4r baumann baumgartner beck berger bernasconi betschart bianchi bieri
+  bischof blaser blum bolliger bonvin borer bosshard brand brunner bucher buehler b\xFChler burkhalter burri buser caduff camenzind cattaneo
+  christen clerc colombo conti crettenand dubois egger egli eichenberger fankhauser favre fehr felber ferrari fischer fontana forster frei
+  frey fuchs furrer gasser gerber giger gisler graf gross gut haas hafner haller hartmann hauser hess hofer hofmann hofstetter huber hug
+  imhof isler jaeggi j\xE4ggi jenni jost kaelin k\xE4lin kaufmann keller kessler kern kohler koller kuhn kunz kuster lang lehmann leu lienhard locher
+  l\xFCthi luethi maurer meier meyer moser mueller m\xFCller marti martin mathys merz monnier morel moretti niederberger notter nussbaumer oberholzer
+  peter pfister pl\xFCss pluess portmann rey ricci riva rochat rossi roth r\xFCegg ruegg rutishauser sager sauter schaer sch\xE4r schaller scherrer
+  schmid schmidt schneider schnyder schwarz schweizer sigrist sommer spycher stalder stauffer steiner stocker strebel studer stucki suter
+  tanner thalmann thommen tobler trachsel urech vogel vogt wagner walser weber wenger widmer wirth wirz wolf wyss zahnd ziegler zimmermann zollinger
+  zuber z\xFCrcher zurcher
+  bernard blanc bonnet chevalier david dupont durand fournier garnier girard guerin lambert laurent leroy martin mercier michel moreau perrin
+  petit robert roux simon thomas vincent baud berthoud bovet chappuis cuche gay jaquet matthey pittet ruchet
+  barbieri bruno colombo costa de-luca esposito fumagalli galli gallo greco lombardi mancini marino pellegrini rinaldi romano russo santoro
+  sartori villa caroni crivelli guidotti lepori pedrazzini quadri soldati
+  `.split(/\s+/).filter(Boolean).map(fold)
+);
+var NOT_NAMES = new Set(
+  `
+  im ins vom beim zum zur ich du er sie es wir ihr man mein meine dein deine sein seine unser unsere euer ihre ihr ihnen ihm uns mich dich sich
+  der die das dem den des ein eine einer eines einem einen dies diese dieser dieses jener jene und oder aber auch noch nur bei mit von vom zu zum zur
+  f\xFCr fuer an am auf aus nach vor \xFCber ueber unter ohne um wie was wer wo wann warum ja nein bitte danke hallo hoi sali gruezi gr\xFCezi liebe lieber
+  liebes sehr geehrte geehrter geehrtes werte werter geschaetzte gesch\xE4tzte
+  je tu il elle nous vous ils elles on mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs le la les un une des du au aux ce cet cette ces
+  et ou mais donc car ni que qui quoi dont avec pour par sur sous dans chez sans bonjour bonsoir salut merci cher chere chers cheres madame monsieur
+  mademoiselle messieurs mesdames
+  io tu lui lei noi voi loro mio mia miei mie tuo tua suo sua nostro nostra vostro vostra il lo gli una uno dei degli delle della dello del al alla
+  ai agli alle e o ma che chi cui con per tra fra su da di in buongiorno buonasera ciao salve grazie caro cara cari care gentile gentili egregio
+  egregia spettabile signor signora signore signori signorina
+  i you he she it we they me my your his her its our their the a an and or but if so to of in on at by for from with as is this that these those
+  dear hello hi hey thanks thank regards best sir madam miss mister
+  herr herrn frau fr\xE4ulein fraeulein dr doktor prof professor docteur dottor dottore dottoressa hr fr mme mlle sig sigg dott avv ing arch mr mrs ms mx geb n\xE9e nata attn
+  team teams alle allerseits zusammen kollegen kolleginnen kollege kollegin damen herren leute
+  tous toutes collegues coll\xE8gues equipe \xE9quipe tutti tutte colleghi colleghe ragazzi squadra
+  all everyone everybody folks guys there colleagues
+  kunde kundin kunden client cliente clienti clients customer customers firma ditta societa societ\xE0 societe soci\xE9t\xE9 entreprise company
+  montag dienstag mittwoch donnerstag freitag samstag sonntag lundi mardi mercredi jeudi vendredi samedi dimanche
+  lunedi luned\xEC martedi marted\xEC mercoledi mercoled\xEC giovedi gioved\xEC venerdi venerd\xEC sabato domenica
+  monday tuesday wednesday thursday friday saturday sunday
+  januar februar maerz m\xE4rz april mai juni juli august september oktober november dezember
+  janvier fevrier f\xE9vrier mars avril juin juillet aout ao\xFBt septembre octobre novembre decembre d\xE9cembre
+  gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre dicembre
+  january february march may june july october december
+  pr\xE4sident praesident pr\xE4sidentin direktor direktorin leiter leiterin gesch\xE4ftsf\xFChrer gesch\xE4ftsf\xFChrerin inhaber inhaberin mitarbeiter
+  mitarbeiterin sachbearbeiter sachbearbeiterin berater beraterin assistent assistentin pfarrer bundesrat bundesr\xE4tin gemeinderat stadtpr\xE4sident
+  pr\xE9sident pr\xE9sidente directeur directrice responsable g\xE9rant g\xE9rante presidente direttore direttrice responsabile titolare sindaco
+  president director manager head chairman minister hiring valued members member friends friend kunden eltern mitglieder
+  gruesse gr\xFCsse gr\xFC\xDFe gruss gru\xDF saluti salutations sc
+  bescheid unterlagen dokumente vertrag rechnung brief mail e-mail email termin dank info informationen antwort auskunft offerte angebot
+  gemeinde stadt kanton bund amt beh\xF6rde behoerde
+  ag sa gmbh
+  `.split(/\s+/).filter(Boolean).map(fold)
+);
+var PLACES = new Set(
+  "welt world monde mondo z\xFCrich zurich bern basel genf geneve gen\xE8ve lausanne luzern lugano schweiz suisse svizzera switzerland".split(" ").map(fold)
+);
+var NOUN_ENDING = /^.{3,}(?:ung|ungen|heit|heiten|keit|keiten|schaft|schaften|tion|tionen|taet|taeten|ismus|lagen|chen)$|^.{4,}(?:nis|nisse)$/;
+var PARTICLE2 = /* @__PURE__ */ new Set(["von", "van", "vom", "zu", "zur", "de", "du", "des", "di", "da", "dal", "dalla", "del", "della", "ten", "ter", "af", "le", "la", "der", "den", "dem", "los", "las"]);
+var PARTICLE_START = /* @__PURE__ */ new Set(["von", "van", "vom", "zu", "zur", "de", "du", "des", "di", "da", "dal", "dalla", "del", "della", "ten", "ter", "af"]);
+var TITLE = new RegExp(
+  "(?<![\\p{L}\\p{N}.])(?:" + [
+    "Herrn?",
+    "Frau",
+    "Hr\\.",
+    "Fr\\.",
+    "Dr\\.?",
+    "Prof\\.?",
+    "[Mm]onsieur",
+    "[Mm]adame",
+    "[Mm]ademoiselle",
+    "M\\.",
+    "Mme\\.?",
+    "Mlle\\.?",
+    "[Dd]octeur",
+    "[Ss]ignor(?:a|ina|e)?",
+    "Sig\\.(?:ra|na)?",
+    "Sigg\\.",
+    "[Dd]ott(?:\\.|or|ore|oressa)(?:ssa)?",
+    "Avv\\.(?:to)?",
+    "Ing\\.",
+    "Arch\\.",
+    "Mr\\.?",
+    "Mrs\\.?",
+    "Ms\\.?",
+    "Miss",
+    "Mx\\.?",
+    // born as: "Anna Keller, geb. Huber", "née Dubois", "nata Rossi"
+    "geb\\.",
+    "[Nn]\xE9e",
+    "[Nn]ata"
+  ].join("|") + ")(?=[ \\u00A0]+)",
+  "gu"
+);
+var GERMAN_TITLE = /^(?:Herrn?|Frau|Hr\.|Fr\.|Dr\.?|Prof\.?|geb\.)$/;
+var GREETING = new RegExp(
+  "(?:^|\\n)[ \\t]*(" + [
+    "Gr[\xFCu]ezi(?: mitenand)?",
+    "Gr[\xFCu]essech",
+    "Gr[\xFCu]ss Gott",
+    "Hoi",
+    "Sal[i\xFC]",
+    "Hallo",
+    "Liebe[rs]?",
+    "Sehr geehrte[rs]?",
+    "Gesch\xE4tzte[rs]?",
+    "Werte[rs]?",
+    "Guten (?:Tag|Morgen|Abend)",
+    "Bonjour",
+    "Bonsoir",
+    "Salut",
+    "Coucou",
+    "Ch[\xE8e]re?s?",
+    "Ciao",
+    "Salve",
+    "Buongiorno",
+    "Buonasera",
+    "Car[oaie]",
+    "Gentil(?:e|issim[oa])",
+    "Egregi[oa]",
+    "Dear(?:est)?",
+    "Hello",
+    "Hi",
+    "Hey",
+    "Good (?:morning|afternoon|evening)"
+  ].join("|") + ")[ \\t]*,?[ \\t]+",
+  "giu"
+);
+var GERMAN_GREETING = /^(?:gr|hoi|sal|hallo|liebe|sehr|gesch|werte|guten)/i;
+var CLOSING = new RegExp(
+  "(?:^|\\n)[ \\t]*(?:" + [
+    "(?:mit )?(?:freundliche[n]?|beste[n]?|liebe[n]?|herzliche[n]?|viele[n]?|sonnige[n]?|sch\xF6ne[n]?) (?:gr[\xFCu](?:ss|\xDF)e[n]?|gru(?:ss|\xDF))",
+    "gr[\xFCu](?:ss|\xDF)e",
+    "gru(?:ss|\xDF)",
+    "lg",
+    "mfg",
+    "(?:vielen |besten |herzlichen )?dank",
+    "danke(?: sch\xF6n| vielmals)?",
+    "(?:bien )?cordialement",
+    "(?:meilleures|sinc\xE8res|cordiales|mes meilleures) salutations",
+    "salutations(?: distingu\xE9es)?",
+    "bien \xE0 (?:vous|toi)",
+    "avec mes (?:meilleures|sinc\xE8res) salutations",
+    "merci(?: beaucoup| d\u2019avance| d'avance)?",
+    "(?:cordiali|distinti|cari|tanti|cordialissimi) saluti",
+    "un (?:caro |cordiale )?saluto",
+    "saluti",
+    "grazie(?: mille)?",
+    "(?:best|kind|warm|warmest) regards",
+    "regards",
+    "best wishes",
+    "best",
+    "cheers",
+    "(?:yours )?sincerely",
+    "yours faithfully",
+    "yours",
+    "many thanks",
+    "thanks(?: again)?",
+    "thank you"
+  ].join("|") + ")[ \\t]*[,.!]?[ \\t]*",
+  "giu"
+);
+var LABEL = new RegExp(
+  "(?:^|\\n)[ \\t]*(?:" + [
+    "Name",
+    "Vorname",
+    "Nachname",
+    "Familienname",
+    "Von",
+    "An",
+    "Kopie",
+    "Absender",
+    "Empf\xE4nger(?:in)?",
+    "Kontakt(?:person)?",
+    "Ansprechperson",
+    "Ansprechpartner(?:in)?",
+    "Mandant(?:in)?",
+    "Patient(?:in)?",
+    "Kunde",
+    "Kundin",
+    "Mitarbeiter(?:in)?",
+    "Nom",
+    "Pr\xE9nom",
+    "De",
+    "\xC0",
+    "Exp\xE9diteur",
+    "Destinataire",
+    "Nome",
+    "Cognome",
+    "Da",
+    "A",
+    "Mittente",
+    "Destinatario",
+    "Dipendente",
+    "From",
+    "To",
+    "Cc",
+    "Sender",
+    "Contact",
+    "Contatto",
+    "Client",
+    "Cliente",
+    "Customer",
+    "Employee",
+    "Attn",
+    "z\\. ?H\\.?",
+    "c/o"
+  ].join("|") + ")[ \\t]*:?[ \\t]+",
+  "gu"
+);
+var BEFORE_ADDRESS = /[ \u00A0]<[^\s<>@]{1,64}@[^\s<>]{1,255}>/gu;
+var LEGAL = new RegExp(
+  "(?<![\\p{L}\\p{N}])(?:AG|SA|S\\.A\\.|GmbH|S\xE0rl|Sarl|SARL|S\\.\xE0 r\\.l\\.|Sagl|SAGL|KlG|KG|OHG|GbR|Ltd\\.?|LLC|LLP|Inc\\.?|Corp\\.?|plc|PLC|SpA|S\\.p\\.A\\.|Srl|SRL|S\\.r\\.l\\.|SE|BV|B\\.V\\.|NV|N\\.V\\.|SAS)(?![\\p{L}\\p{N}])",
+  "gu"
+);
+var ENDS_WITH_LEGAL = new RegExp(`[ \\u00A0]${LEGAL.source.replace("(?<![\\p{L}\\p{N}])", "")}$`, "u");
+var NAME_EMAIL = /(?<![\p{L}\p{N}._%+-])([\p{L}]{1,30})[._-]([\p{L}]{2,30})@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
+var ROLE_ADDRESS = /* @__PURE__ */ new Set(["info", "office", "kontakt", "contact", "contatto", "support", "help", "hilfe", "admin", "service", "sales", "verkauf", "vendite", "hr", "jobs", "team", "mail", "no", "noreply", "reply", "billing", "buchhaltung", "contabilita", "compta", "hello", "hallo", "news", "newsletter", "webmaster", "postmaster", "privacy", "datenschutz", "security", "it"]);
+function nameCategory(term) {
+  return ENDS_WITH_LEGAL.test(term.trim()) ? "COMPANY" : "PERSON";
+}
+var isCapital = (w) => new RegExp("^\\p{Lu}", "u").test(w);
+function nameWord(t) {
+  return t.word.length >= 2 && isCapital(t.word) && new RegExp("\\p{Ll}", "u").test(t.word) && !new RegExp("\\p{N}", "u").test(t.word) && !NOT_NAMES.has(t.folded) && !PLACES.has(t.folded);
+}
+function companyWord(t) {
+  if (NOT_NAMES.has(t.folded) || !new RegExp("\\p{L}", "u").test(t.word)) return false;
+  return isCapital(t.word) || new RegExp("^\\p{N}", "u").test(t.word);
+}
+var Text = class {
+  constructor(s) {
+    this.s = s;
+    for (const m of s.matchAll(WORD6)) this.toks.push({ start: m.index, end: m.index + m[0].length, word: m[0], folded: fold(m[0]) });
+  }
+  s;
+  toks = [];
+  /** The first word that starts at or after `pos`, with only spaces (no line break) before it. */
+  wordAt(pos) {
+    let lo = 0;
+    let hi = this.toks.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (this.toks[mid].start < pos) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo >= this.toks.length) return -1;
+    return /^[ \t ]*$/.test(this.s.slice(pos, this.toks[lo].start)) ? lo : -1;
+  }
+  /** A one-letter initial with its dot: "A." in "A. Keller". */
+  initial(i) {
+    const t = this.toks[i];
+    return new RegExp("^\\p{Lu}$", "u").test(t.word) && this.s[t.end] === ".";
+  }
+  /** Whether word `i + 1` follows word `i` in the same name: one space between them, or ". " after an initial. */
+  joined(i) {
+    const b = this.toks[i + 1];
+    if (!b) return false;
+    const gap = this.s.slice(this.toks[i].end, b.start);
+    return gap === " " || gap === "\xA0" || this.initial(i) && (gap === ". " || gap === ".");
+  }
+  /** Whether the name clearly ends after word `i`: punctuation, a bracket, a line break or the end. */
+  endsAfter(i) {
+    const rest = this.s.slice(this.toks[i].end, this.toks[i].end + 3);
+    return rest === "" || /^[ \t ]*(?:$|[\n\r,;:!?()[\]"“”«»–—/]|\.(?:\s|$))/.test(rest);
+  }
+  /**
+   * Read a name from word `i`: particles that start a surname, then up to three words written like
+   * a name. `german`: a word after the first is taken only when the words before it are first names
+   * or initials, or when the name clearly ends after it and it does not end like a German noun.
+   */
+  readName(i, german) {
+    let k = i;
+    while (k < this.toks.length && PARTICLE2.has(this.toks[k].word) && this.joined(k) && k - i < 2) {
+      if (k === i && !PARTICLE_START.has(this.toks[k].word)) return null;
+      k++;
+    }
+    const head = this.toks[k];
+    if (!head || !(nameWord(head) || this.initial(k))) return null;
+    let last = k;
+    let words2 = 1;
+    while (words2 < 3 && this.joined(last)) {
+      const next = this.toks[last + 1];
+      const nameLike = nameWord(next) || this.initial(last + 1) && this.joined(last + 1);
+      if (!nameLike) break;
+      if (german) {
+        let allFirst = true;
+        for (let j = k; j <= last; j++) if (!FIRST_NAMES.has(this.toks[j].folded) && !this.initial(j)) allFirst = false;
+        if (!allFirst && !(this.endsAfter(last + 1) && !NOUN_ENDING.test(next.folded))) break;
+      }
+      last++;
+      words2++;
+    }
+    if (this.initial(last)) return null;
+    return { first: i, last };
+  }
+};
+function titles(t, out) {
+  for (const m of t.s.matchAll(TITLE)) {
+    let pos = m.index + m[0].length;
+    let german = GERMAN_TITLE.test(m[0]);
+    for (let n = 0; n < 2; n++) {
+      const rest = /^[ \u00A0]+/.exec(t.s.slice(pos));
+      const sticky = new RegExp(TITLE.source, "uy");
+      sticky.lastIndex = pos + rest[0].length;
+      const again = sticky.exec(t.s);
+      if (!again) break;
+      if (GERMAN_TITLE.test(again[0])) german = true;
+      pos = again.index + again[0].length;
+    }
+    let i = t.wordAt(pos);
+    if (i < 0) continue;
+    const role = t.toks[i];
+    if (isCapital(role.word) && !t.initial(i) && NOT_NAMES.has(role.folded) && t.joined(i) && nameWord(t.toks[i + 1])) i++;
+    const name = t.readName(i, german);
+    if (name) out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "title" });
+  }
+}
+function greetings(t, out) {
+  for (const m of t.s.matchAll(GREETING)) {
+    const pos = m.index + m[0].length;
+    if (TITLE_START.test(t.s.slice(pos))) continue;
+    const i = t.wordAt(pos);
+    if (i < 0) continue;
+    const name = t.readName(i, GERMAN_GREETING.test(m[1]));
+    if (name && t.endsAfter(name.last)) out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "greeting" });
+  }
+}
+var TITLE_START = new RegExp(`^(?:${TITLE.source.replace("(?<![\\p{L}\\p{N}.])", "")})`, "u");
+function signatures(t, out) {
+  for (const m of t.s.matchAll(CLOSING)) {
+    let pos = m.index + m[0].length;
+    const lineEnd = t.s.indexOf("\n", pos);
+    const rest = t.s.slice(pos, lineEnd < 0 ? void 0 : lineEnd).trim();
+    if (rest === "") {
+      if (lineEnd < 0) continue;
+      pos = lineEnd + 1;
+      const blank = t.s.slice(pos).match(/^[ \t]*\r?\n/);
+      if (blank) pos += blank[0].length;
+    }
+    const end = t.s.indexOf("\n", pos);
+    const line = t.s.slice(pos, end < 0 ? void 0 : end);
+    const lead = line.match(/^[ \t ]*/)[0].length;
+    let i = t.wordAt(pos + lead);
+    if (i < 0) continue;
+    const titled = new RegExp(TITLE.source, "uy");
+    titled.lastIndex = pos + lead;
+    if (titled.exec(t.s)) i = t.wordAt(titled.lastIndex);
+    if (i < 0) continue;
+    const name = t.readName(i, false);
+    if (!name) continue;
+    let nouns = false;
+    for (let k = name.first; k <= name.last; k++) if (NOUN_ENDING.test(t.toks[k].folded)) nouns = true;
+    if (nouns) continue;
+    const after = t.s.slice(t.toks[name.last].end, end < 0 ? void 0 : end);
+    if (!/^[ \t ]*[,.]?[ \t \r]*$/.test(after)) continue;
+    out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "signature" });
+  }
+}
+function firstNames(t, out) {
+  const n = t.toks.length;
+  for (let i = 0; i < n - 1; i++) {
+    if (!FIRST_NAMES.has(t.toks[i].folded) || !isCapital(t.toks[i].word)) continue;
+    let k = i;
+    while (k + 1 < n && t.joined(k) && FIRST_NAMES.has(t.toks[k + 1].folded) && isCapital(t.toks[k + 1].word) && k - i < 2) k++;
+    if (k + 2 < n && t.joined(k) && t.initial(k + 1) && t.joined(k + 1)) k++;
+    if (!t.joined(k)) {
+      if (k > i) out.push({ start: t.toks[i].start, end: t.toks[k].end, category: "PERSON", reason: "first-name" });
+      i = k;
+      continue;
+    }
+    let s = k + 1;
+    if (PARTICLE_START.has(t.toks[s].word) && t.joined(s)) s++;
+    const surname = t.toks[s];
+    if (!surname || !nameWord(surname) || NOUN_ENDING.test(surname.folded)) {
+      if (k > i) out.push({ start: t.toks[i].start, end: t.toks[k].end, category: "PERSON", reason: "first-name" });
+      i = k;
+      continue;
+    }
+    out.push({ start: t.toks[i].start, end: surname.end, category: "PERSON", reason: "first-name" });
+    i = s;
+  }
+}
+function surnames(t, out) {
+  for (let i = 1; i < t.toks.length; i++) {
+    const last = t.toks[i];
+    if (!SURNAMES.has(last.folded) || !nameWord(last) || !t.joined(i - 1)) continue;
+    const first = t.toks[i - 1];
+    if (!nameWord(first) || NOUN_ENDING.test(first.folded) || SURNAMES.has(first.folded)) continue;
+    out.push({ start: first.start, end: last.end, category: "PERSON", reason: "surname" });
+  }
+}
+function companies(t, out) {
+  for (const m of t.s.matchAll(LEGAL)) {
+    let lo = 0;
+    let hi = t.toks.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (t.toks[mid].end <= m.index) lo = mid + 1;
+      else hi = mid;
+    }
+    const i = lo - 1;
+    if (i < 0 || !/^[  ]$/.test(t.s.slice(t.toks[i].end, m.index))) continue;
+    let first = i;
+    let words2 = 0;
+    for (let k = i; k >= 0 && words2 < 4; k--) {
+      const tok = t.toks[k];
+      if (!companyWord(tok)) break;
+      first = k;
+      words2++;
+      if (k === 0) break;
+      const gap = t.s.slice(t.toks[k - 1].end, tok.start);
+      if (/^[  ]$/.test(gap)) continue;
+      if (/^[  ]*[&+][  ]*$/.test(gap)) continue;
+      break;
+    }
+    while (first < i && (NOT_NAMES.has(t.toks[first].folded) || NOUN_ENDING.test(t.toks[first].folded))) first++;
+    if (words2 === 0 || !companyWord(t.toks[first])) continue;
+    if (first > 0 && /^\d{4}$/.test(t.toks[first - 1].word) && /^[ \u00A0]$/.test(t.s.slice(t.toks[first - 1].end, t.toks[first].start))) continue;
+    out.push({ start: t.toks[first].start, end: m.index + m[0].length, category: "COMPANY", reason: "legal-form" });
+  }
+}
+function emails(t, out) {
+  for (const m of t.s.matchAll(NAME_EMAIL)) {
+    const a = fold(m[1]);
+    const b = fold(m[2]);
+    if (ROLE_ADDRESS.has(a) || ROLE_ADDRESS.has(b) || NOT_NAMES.has(b)) continue;
+    for (let i = 0; i < t.toks.length; i++) {
+      const tok = t.toks[i];
+      if (tok.folded !== b || !nameWord(tok) || b.length < 3) continue;
+      const prev = i > 0 && t.joined(i - 1) ? t.toks[i - 1] : null;
+      const full = prev && nameWord(prev) && (prev.folded === a || a.length === 1 && prev.folded[0] === a);
+      out.push({ start: full ? prev.start : tok.start, end: tok.end, category: "PERSON", reason: "email" });
+    }
+  }
+}
+var keyOf = termKey;
+function labels(t, out) {
+  for (const m of t.s.matchAll(LABEL)) {
+    const pos = m.index + m[0].length;
+    if (TITLE_START.test(t.s.slice(pos))) continue;
+    const colon = m[0].includes(":");
+    if (!colon && !/^\s*(?:c\/o|Attn|z\.)/.test(m[0])) continue;
+    const i = t.wordAt(pos);
+    if (i < 0) continue;
+    const name = t.readName(i, false);
+    if (!name || !t.endsAfter(name.last)) continue;
+    if (!colon && !/^\s*(?:$|\n|<)/.test(t.s.slice(t.toks[name.last].end))) continue;
+    let nouns = false;
+    for (let k = name.first; k <= name.last; k++) if (NOUN_ENDING.test(t.toks[k].folded)) nouns = true;
+    if (nouns) continue;
+    out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "label" });
+  }
+  for (const m of t.s.matchAll(BEFORE_ADDRESS)) {
+    let lo = 0;
+    let hi = t.toks.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (t.toks[mid].end <= m.index) lo = mid + 1;
+      else hi = mid;
+    }
+    const last = lo - 1;
+    if (last < 0 || !/^["”]?$/.test(t.s.slice(t.toks[last].end, m.index)) || !nameWord(t.toks[last])) continue;
+    let first = last;
+    while (first > 0 && last - first < 2 && nameWord(t.toks[first - 1]) && /^[ \u00A0]$/.test(t.s.slice(t.toks[first - 1].end, t.toks[first].start))) first--;
+    out.push({ start: t.toks[first].start, end: t.toks[last].end, category: "PERSON", reason: "label" });
+  }
+}
+var overlaps = (a, b) => a.start < b.end && b.start < a.end;
+var ORDER = { "legal-form": 0, title: 1, label: 2, signature: 3, greeting: 4, "first-name": 5, surname: 6, email: 7 };
+function nameHints(text, opts = {}) {
+  const s = text.length > HINT_LIMIT ? text.slice(0, HINT_LIMIT) : text;
+  const t = new Text(s);
+  const raw = [];
+  companies(t, raw);
+  titles(t, raw);
+  signatures(t, raw);
+  greetings(t, raw);
+  firstNames(t, raw);
+  surnames(t, raw);
+  emails(t, raw);
+  labels(t, raw);
+  raw.sort((a, b) => b.end - b.start - (a.end - a.start) || ORDER[a.reason] - ORDER[b.reason]);
+  const kept = [];
+  for (const r of raw) if (!kept.some((k) => overlaps(k, r))) kept.push(r);
+  kept.sort((a, b) => a.start - b.start);
+  const byKey = /* @__PURE__ */ new Map();
+  for (const r of kept) {
+    const term = s.slice(r.start, r.end);
+    const key = keyOf(term);
+    if (!key || byKey.has(key)) continue;
+    byKey.set(key, { term, category: r.category, reason: r.reason, at: r.start });
+  }
+  const people = [...byKey.entries()].filter(([k, v]) => v.category === "PERSON" && k.includes(" "));
+  const variants = /* @__PURE__ */ new Map();
+  for (const [key, v] of [...byKey.entries()]) {
+    if (v.category !== "PERSON" || key.includes(" ")) continue;
+    const owners = people.filter(([k]) => {
+      const w = k.split(" ");
+      return w[0] === key || w[w.length - 1] === key;
+    });
+    if (owners.length !== 1) continue;
+    const owner = owners[0][0];
+    variants.set(owner, [...variants.get(owner) ?? [], v.term]);
+    byKey.delete(key);
+  }
+  for (const [key, v] of byKey) {
+    if (v.category !== "COMPANY") continue;
+    const bare = v.term.replace(ENDS_WITH_LEGAL, "").trim();
+    const bareKey = keyOf(bare);
+    if (!bareKey || bareKey === key || !bareKey.includes(" ") && bareKey.length < 4 || NOT_NAMES.has(bareKey)) continue;
+    const seen = dictionaryMatches(s, compileDictionary([{ term: bare, category: "COMPANY", fuzzy: false }]));
+    if (seen.some((x) => !kept.some((k) => k.start <= x.start && x.end <= k.end))) variants.set(key, [...variants.get(key) ?? [], bare]);
+  }
+  const hints = [];
+  for (const [key, v] of byKey) {
+    if (opts.ignore?.has(key)) continue;
+    const hint = { term: v.term, category: v.category, variants: variants.get(key) ?? [], spans: [], reason: v.reason, key };
+    const dict = compileDictionary(hintEntries(hint));
+    hint.spans = dictionaryMatches(s, dict).map((x) => ({ start: x.start, end: x.end })).filter((sp) => !opts.covered?.some((c) => overlaps(c, sp)));
+    if (hint.spans.length > 0) hints.push(hint);
+  }
+  return hints.sort((a, b) => a.spans[0].start - b.spans[0].start);
+}
+function hintEntries(hint, label) {
+  const entry = (term) => ({
+    term,
+    category: hint.category,
+    // a typo or a missing umlaut in a long name; a short one exactly, so "Keller" never finds "Kellner"
+    fuzzy: termKey(term).replace(/ /g, "").length >= 8,
+    ...term === hint.term ? {} : { entity: hint.term },
+    ...label === void 0 ? {} : { label }
+  });
+  return [entry(hint.term), ...hint.variants.map(entry)];
+}
+function linkNames(entries) {
+  const long = entries.filter((e) => e.entity === void 0 && keyOf(e.term).includes(" "));
+  return entries.map((e) => {
+    if (e.entity !== void 0) return e;
+    const key = keyOf(e.term);
+    if (!key || key.includes(" ")) return e;
+    const owners = long.filter((o) => {
+      if (o.category !== e.category) return false;
+      const w = keyOf(o.term).split(" ");
+      return w[0] === key || w[w.length - 1] === key;
+    });
+    const distinct = new Set(owners.map((o) => keyOf(o.term)));
+    return distinct.size === 1 ? { ...e, entity: owners[0].term } : e;
+  });
+}
 export {
+  CONFIDENTIAL_TERMS,
+  CONFIDENTIAL_THRESHOLD,
+  FUZZY_LIMIT,
+  HINT_LIMIT,
+  MAX_ENTRIES,
   MAX_INPUT,
   PERSONAL_DATA,
+  PLACEHOLDER3 as PLACEHOLDER,
+  Pseudonymizer,
+  budgetFor,
+  categoryOf,
+  classify,
+  cleanCategory,
+  clusterOverlaps,
+  compileDictionary,
   customFindings,
   detect,
   detectDetailed,
   detectors,
   detectorsById,
-  redact
+  dictionaryFindings,
+  dictionaryMatches,
+  editDistance,
+  fold,
+  hintEntries,
+  identityOf,
+  isPersonalCategory,
+  linkNames,
+  nameCategory,
+  nameHints,
+  parseDictionaryCsv,
+  pseudonymSpans,
+  redact,
+  termKey
 };

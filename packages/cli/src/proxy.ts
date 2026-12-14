@@ -3,9 +3,11 @@ import { gunzipSync, inflateSync, brotliDecompressSync } from 'node:zlib'
 import {
   redact,
   customFindings,
+  dictionaryFindings,
   type Config,
   type Finding,
   type CustomRules,
+  type CompiledDictionary,
 } from '@sbr0nch/contextia-engine'
 import { detectAll, configFor as scanConfigFor } from './core.js'
 import { styleFor } from './style.js'
@@ -16,6 +18,17 @@ export { detokenize, restoreStream } from './restore.js'
 
 export type ProxyMode = 'warn' | 'redact' | 'block'
 export type { CustomRules }
+
+/** The person's own rules: values and patterns (--redact-file) and a list of names (--dictionary). */
+export interface OwnRules extends CustomRules {
+  dictionary?: CompiledDictionary | undefined
+}
+
+/** What the person's own rules find in `text`. */
+function ownFindings(text: string, own: OwnRules | undefined): Finding[] {
+  if (!own) return []
+  return [...customFindings(text, own), ...(own.dictionary ? dictionaryFindings(text, own.dictionary) : [])]
+}
 
 /** Loopback only unless the operator opts out: the proxy carries plaintext prompts. */
 export const DEFAULT_HOST = '127.0.0.1'
@@ -33,7 +46,7 @@ export interface ProxyOptions {
   all?: boolean | undefined
   /** Also the personal-data detectors (emails, IBANs, identity numbers). */
   personal?: boolean | undefined
-  custom?: CustomRules | undefined
+  custom?: OwnRules | undefined
   reversible?: boolean | undefined
   /** Prepend a one-line note to redacted text. On by default; disable with --no-signature. */
   signature?: boolean | undefined
@@ -300,7 +313,7 @@ export function processPayload(
   body: unknown,
   mode: ProxyMode,
   config: Config,
-  custom?: CustomRules,
+  custom?: OwnRules,
   vault?: Map<string, string>,
   signature?: boolean,
   /** Receives each rewritten string by path, so the edit can be applied to the original text. */
@@ -311,7 +324,7 @@ export function processPayload(
   for (const node of textNodes(body)) {
     const text = node.get()
     // Windowed, so one long text (a file an agent read) is scanned to the end
-    const found = [...detectAll(text, config), ...(custom ? customFindings(text, custom) : [])]
+    const found = [...detectAll(text, config), ...ownFindings(text, custom)]
     if (found.length) {
       findings.push(...found)
       if (mode === 'redact') {
@@ -342,14 +355,14 @@ export function processEveryString(
   index: JsonIndex,
   mode: ProxyMode,
   config: Config,
-  custom?: CustomRules,
+  custom?: OwnRules,
   vault?: Map<string, string>,
 ): { findings: Finding[]; spans: Array<[number, number, string]> } {
   const findings: Finding[] = []
   const spans: Array<[number, number, string]> = []
   for (const tok of index.all) {
     const value = JSON.parse(text.slice(tok.start, tok.end)) as string
-    const found = [...detectAll(value, config), ...(custom ? customFindings(value, custom) : [])]
+    const found = [...detectAll(value, config), ...ownFindings(value, custom)]
     if (!found.length) continue
     findings.push(...found)
     if (mode === 'redact') {
@@ -380,7 +393,7 @@ export function processKeys(
   index: JsonIndex,
   mode: ProxyMode,
   config: Config,
-  custom?: CustomRules,
+  custom?: OwnRules,
   vault?: Map<string, string>,
 ): { findings: Finding[]; edits: Map<number, string> } {
   const findings: Finding[] = []
@@ -389,7 +402,7 @@ export function processKeys(
   for (const tok of index.keys) {
     let redacted = verdict.get(tok.key)
     if (redacted === undefined) {
-      const found = [...detectAll(tok.key, config), ...(custom ? customFindings(tok.key, custom) : [])]
+      const found = [...detectAll(tok.key, config), ...ownFindings(tok.key, custom)]
       redacted = null
       if (found.length) {
         findings.push(...found)

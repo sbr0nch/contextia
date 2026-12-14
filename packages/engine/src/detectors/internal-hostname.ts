@@ -10,7 +10,7 @@ import { matchAll } from './_util.js'
 // walking the chain. Before: unbounded it was quadratic (6 s on 80 KB of "a.a.a."), then
 // bounded to 127 labels it still took 20 s on 1 MB of 63-character labels.
 const RE =
-  /\b(?=[a-z0-9.-]{0,253}\.(?:internal|local|corp|lan|intranet)\b)(?:(?=[a-z0-9])(?=([a-z0-9-]{1,63}))\1(?<=[a-z0-9])\.){1,127}(?:internal|local|corp|lan|intranet)\b/gi
+  /\b(?=[a-z0-9.-]{0,253}\.(?:internal|intern|local|localdomain|corp|lan|intranet)\b)(?:(?=[a-z0-9])(?=([a-z0-9-]{1,63}))\1(?<=[a-z0-9])\.){1,127}(?:internal|intern|local|localdomain|corp|lan|intranet)\b/gi
 
 export const internalHostname: Detector = {
   id: 'internal_hostname',
@@ -19,7 +19,7 @@ export const internalHostname: Detector = {
   defaultEnabled: false,
   scan: (text) => matchAll(RE, text),
   fixtures: {
-    positives: ['db01.internal', 'app.server.corp', 'gateway.intranet'],
-    negatives: ['example.com', 'www.google.com', 'just some plain text'],
+    positives: ['db01.internal', 'app.server.corp', 'gateway.intranet', 'fs01.muster.intern', 'nas.localdomain'],
+    negatives: ['example.com', 'www.google.com', 'just some plain text', 'ganz intern besprochen', 'the internship.internals'],
   },
 }

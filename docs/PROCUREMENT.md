@@ -12,7 +12,7 @@ open source (Apache-2.0); everything below can be verified in this repository.
 | Proxy (`contextia proxy`, `contextia run`) | On the machine, bound to `127.0.0.1:8787` by default | The requests an AI agent sends to its LLM API | Redacts or blocks secrets before the request is forwarded |
 | Claude Code plugin | In Claude Code, as a `UserPromptSubmit` hook | The prompt | Stops a prompt that holds a secret |
 
-All four use the same detection engine. It is rule-based: about 130 detectors for vendor key
+All four use the same detection engine. It is rule-based: about 135 detectors for vendor key
 formats, private keys, connection strings, values named as secrets, and (off by default)
 personal data. It is a safety net, not a guarantee: a value with no recognisable shape and no
 name next to it is not found.
@@ -55,6 +55,7 @@ protection officer. The facts they will ask for:
 |---|---|
 | `storage` | Settings, the local log, the policy copy |
 | `scripting` | Register the composer script on sites added at run time, and only those |
+| `contextMenus` | One right-click entry on the watched sites: replace a selected name with a placeholder |
 | Host access to the listed AI chat sites | Read the chat box there |
 | Optional: `https://*/*` | Asked for one site at a time, when a person or the policy adds an AI site. Granting one host grants only that host |
 | Optional: `127.0.0.1`, `localhost` | Only if the local stats endpoint is turned on |

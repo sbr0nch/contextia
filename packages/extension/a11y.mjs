@@ -20,6 +20,7 @@ import { createRequire } from 'node:module'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchWithExtension } from './browser.mjs'
+import { detectors, PERSONAL_DATA } from '@sbr0nch/contextia-engine'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const DIST = resolve(here, 'dist')
@@ -133,6 +134,32 @@ try {
     if (!alertText || !/blocked/i.test(alertText)) problems.push(`a blocked send is not announced: role=alert text is ${JSON.stringify(alertText)}`)
     check('in-page indicator works from the keyboard and announces a blocked send', problems.map((p) => ({ impact: 'serious', id: 'keyboard-and-announcements', help: p, count: 1, html: '' })))
     await pg.close()
+  }
+
+  // The panel with names the rules suggest (the "Personal data" switch on).
+  {
+    await sw.evaluate((enabled) => chrome.storage.local.set({ settings: { mode: 'warn', enabledDetectors: enabled } }), [...detectors.filter((d) => d.defaultEnabled).map((d) => d.id), ...PERSONAL_DATA])
+    const pg = await ctx.newPage()
+    await pg.route('**/*', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: '<!doctype html><html lang="en"><head><title>chat</title></head><body><main><h1>Chat</h1><textarea aria-label="Message" style="width:400px;height:60px"></textarea></main></body></html>',
+      }),
+    )
+    await pg.goto('https://claude.ai/', { waitUntil: 'domcontentloaded' })
+    await pg.waitForTimeout(600)
+    await pg.focus('textarea')
+    await pg.keyboard.insertText('Grüezi Frau Keller, die Brunner Logistik AG zahlt auf anna.keller@example.com. Freundliche Grüsse Anna Keller')
+    await pg.waitForTimeout(600)
+    await pg.locator('.cx-indicator').first().click().catch(() => {})
+    await pg.waitForTimeout(400)
+    const names = await pg.locator('.cx-pop .cx-name').allInnerTexts()
+    const found = await violations(pg)
+    if (!names.includes('Anna Keller')) found.push({ impact: 'serious', id: 'names-shown', help: `the panel does not list the suggested names: ${names.join(', ')}`, count: 1, html: '' })
+    check('in-page panel with suggested names', found)
+    await pg.close()
+    await sw.evaluate(() => chrome.storage.local.set({ settings: { mode: 'block' } }))
   }
 
   // The welcome page's try-it box with findings in it, which the plain page does not show.

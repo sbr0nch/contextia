@@ -6,9 +6,9 @@ import { hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
-import { redact, detectors, type Finding } from '@sbr0nch/contextia-engine'
+import { redact, detectors, parseDictionaryCsv, compileDictionary, type Finding } from '@sbr0nch/contextia-engine'
 import { configFor, detectAll, locate, maskValue, onePerSpan, type ScanOptions } from './core.js'
-import { startProxy, createProxyServer, auditLines, type AuditEvent, type ProxyMode, type CustomRules } from './proxy.js'
+import { startProxy, createProxyServer, auditLines, type AuditEvent, type ProxyMode, type CustomRules, type OwnRules } from './proxy.js'
 import { styleFor, contextLine } from './style.js'
 import { ReportBuilder, formatReport, monthRange, validDay } from './report.js'
 import { verifiedScan } from './scan-verify.js'
@@ -255,6 +255,25 @@ function parseCustom(ruleFile: string | undefined): CustomRules | undefined {
 }
 
 /**
+ * --dictionary: a CSV of names to redact as well (customers, projects, people), one per line:
+ * name;category;fuzzy. Read here, once; lines that cannot be used are counted on stderr.
+ */
+function ownRules(ruleFile: string | undefined, dictionaryFile: string | undefined): OwnRules | undefined {
+  const custom = parseCustom(ruleFile)
+  if (!dictionaryFile) return custom
+  let csv: string
+  try {
+    csv = readFileSync(dictionaryFile, 'utf8')
+  } catch {
+    process.stderr.write(`contextia: cannot read --dictionary ${dictionaryFile}\n`)
+    process.exit(2)
+  }
+  const { entries, errors } = parseDictionaryCsv(csv)
+  if (errors.length) process.stderr.write(`contextia: --dictionary: ${errors.length} line${errors.length === 1 ? '' : 's'} left out (${errors[0]})\n`)
+  return { ...(custom ?? { values: [], patterns: [] }), dictionary: compileDictionary(entries) }
+}
+
+/**
  * --events-file: every catch, as one JSON line of counts (never the value), appended for a log
  * agent to ship to a SIEM. Checked once at start, so a path that cannot be written stops here.
  */
@@ -318,7 +337,7 @@ function cmdProxy(): void {
     upstream: flagValue('--upstream'),
     all: flags.has('--all'),
     personal: flags.has('--personal'),
-    custom: parseCustom(flagValue('--redact-file')),
+    custom: ownRules(flagValue('--redact-file'), flagValue('--dictionary')),
     reversible: flags.has('--reversible'),
     signature: !flags.has('--no-signature'),
     onFinding: findingLogger(mode),
@@ -350,6 +369,7 @@ function cmdRun(): void {
   let signature = true
   let upstream: string | undefined
   let redactFile: string | undefined
+  let dictionaryFile: string | undefined
   let eventsFile: string | undefined
   let i = 0
   for (; i < rest.length; i++) {
@@ -364,6 +384,7 @@ function cmdRun(): void {
     const m = valued('--mode'); if (m !== undefined) { mode = m; continue }
     const u = valued('--upstream'); if (u !== undefined) { upstream = u; continue }
     const r = valued('--redact-file'); if (r !== undefined) { redactFile = r; continue }
+    const d = valued('--dictionary'); if (d !== undefined) { dictionaryFile = d; continue }
     const ev = valued('--events-file'); if (ev !== undefined) { eventsFile = ev; continue }
     if (a.startsWith('--')) { process.stderr.write(`contextia: unknown option '${a}' for run\n`); process.exit(2) }
     break // first non-option token: the command to launch
@@ -371,7 +392,7 @@ function cmdRun(): void {
   const cmd = rest[i]
   const cmdArgs = rest.slice(i + 1)
   if (!cmd) {
-    process.stderr.write('contextia: usage: contextia run [--mode m] [--all] [--personal] [--reversible] [--no-signature] [--redact-file p] [--events-file p] [--] <command> [args...]\n')
+    process.stderr.write('contextia: usage: contextia run [--mode m] [--all] [--personal] [--reversible] [--no-signature] [--redact-file p] [--dictionary p] [--events-file p] [--] <command> [args...]\n')
     process.exit(2)
   }
   if (!validMode(mode)) return
@@ -382,7 +403,7 @@ function cmdRun(): void {
     upstream,
     all,
     personal,
-    custom: parseCustom(redactFile),
+    custom: ownRules(redactFile, dictionaryFile),
     reversible,
     signature,
     onFinding: findingLogger(mode),
@@ -593,6 +614,8 @@ Options:
   --upstream <url>     (proxy) force upstream API base URL  (default: auto)
   --redact-file <p>    (proxy) JSON { "values": [], "patterns": [] } of your own
                        data to always redact, on top of detected secrets
+  --dictionary <p>     (proxy) CSV of names to redact too (customers, projects,
+                       people): name;category;fuzzy, one per line
   --reversible         (proxy, redact mode) restore the original values in the
                        LLM's response via a local vault, as it streams
   --no-signature       (proxy, redact mode) don't prepend the one-line

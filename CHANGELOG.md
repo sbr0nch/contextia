@@ -1,5 +1,48 @@
 # Changelog
 
+## v2.6.0
+
+- Engine: Swiss and DACH personal data. `swiss_ahv` (AHV/AVS numbers, with the EAN-13 check
+  digit), `swiss_uid` (CHE company numbers, with the mod-11 check digit), `dach_phone` (phone
+  numbers from Switzerland, Liechtenstein, Germany and Austria, as people write them),
+  `street_address` (street and number, with the postcode and town that follow), `ip_address`
+  (public IPv4 and IPv6) and `url`. All are off by default; the first five are part of the
+  personal-data switch.
+- Engine: a card number must start with 2 to 6, and the whole run of digits is read, so a phone
+  number written with 0041, an AHV number or a QR-bill reference is no longer taken for a card.
+- Engine: pseudonymization. `Pseudonymizer` replaces what is found with numbered placeholders
+  that say what it was (`[EMAIL_1]`, `[IBAN_2]`, `[GITHUB_TOKEN_1]`), the same one for the same
+  value however it is written, and can put the values back. `parseDictionaryCsv` and
+  `dictionaryFindings` read a list of customers, projects and people and find them in any case,
+  with umlauts written either way and, if asked, with a typo. `classify` scores how confidential
+  a text says it is, with the words behind the score.
+- Extension: found values are replaced with numbered placeholders (Settings, Pseudonymization;
+  switch it off for `⟨redacted:type⟩`). Which value stands behind each one stays in the tab's
+  memory. A CSV list of names can be imported, and a message that says it is confidential can be
+  flagged (off by default; Block mode stops it). Activity counts what was caught by kind. The
+  policy can set all of it (`pseudonyms`, `dictionary`, `confidential`, `confidentialTerms`).
+- Extension: before sending, the panel shows the message as the AI will get it, lists the
+  placeholders already in it with a Put back button, and a name it missed can be selected and
+  replaced with a right-click ("Contextia: replace with a placeholder", in that tab). The new
+  `contextMenus` permission carries no install warning.
+- Engine: `nameHints` suggests names by rules, without a language model: after a title (Herr,
+  Frau, Monsieur, Signora, Mr), after a greeting, under a closing, after a header label, a common
+  first name or surname next to a capitalised word, the name an e-mail address spells, and the
+  words before a legal form (AG, SA, Sagl, GmbH). `hintEntries` and `linkNames` give the ways one
+  name is written ("Frau Keller", "Anna Keller") one placeholder. Nothing is replaced on its own.
+- Extension: with Personal data on, the panel lists possible names, underlined in the message,
+  with Replace, Replace all and Not a name.
+- Extension: the values come back on this computer only. Pointing at a placeholder in the answer
+  shows its value on a card the page's scripts cannot read, Ctrl+C copies the text with the values,
+  and the toolbar popup lists the tab's placeholders and restores a pasted answer. The page itself
+  keeps the placeholders. Setting "Show and copy the real values", policy field `restore`.
+- Docs: [docs/VERIFY-WITH-WIRESHARK.md](docs/VERIFY-WITH-WIRESHARK.md), how to check with
+  Wireshark that only placeholders leave and that the extension contacts no one else.
+- CLI: `contextia proxy` and `contextia run` take `--dictionary names.csv`.
+- A made-up test set in German, Italian and English, and edge cases written before the
+  detectors: `npm run bench:pii` prints precision and recall by kind. See
+  [docs/PSEUDONYMIZATION.md](docs/PSEUDONYMIZATION.md), which also says what this does not do.
+
 ## v2.5.0
 
 - CLI: `contextia check` lists the keys an AI has already seen: it reads the chats Claude Code,

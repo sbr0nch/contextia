@@ -57,6 +57,8 @@ export interface FileGuardDeps {
   redacted(findings: Finding[]): void
   blocked(findings: Finding[]): void
   sentAnyway(findings: Finding[]): void
+  /** How found values are replaced in a redacted copy; ⟨redacted:type⟩ when not given. */
+  replace?(text: string, findings: readonly Finding[]): string
 }
 
 interface Inspected {
@@ -100,8 +102,14 @@ export async function inspect(file: File, scan: (text: string) => Finding[]): Pr
 }
 
 /** The file with each finding replaced by its placeholder, same name, type and encoding. */
-export function redactedCopy(file: File, text: string, encoding: Encoding, findings: readonly Finding[]): File {
-  const bytes = encodeText(redact(text, findings), encoding)
+export function redactedCopy(
+  file: File,
+  text: string,
+  encoding: Encoding,
+  findings: readonly Finding[],
+  replace: (text: string, findings: readonly Finding[]) => string = redact,
+): File {
+  const bytes = encodeText(replace(text, findings), encoding)
   return new File([bytes as BlobPart], file.name, { type: file.type, lastModified: file.lastModified })
 }
 
@@ -373,7 +381,7 @@ export class FileGuard {
         this.approved.set(f, { kind: 'original' }, decided)
         if (found.length) this.deps.sentAnyway(found)
       } else if (action === 'redact') {
-        const copy = redactedCopy(f, r.text!, r.encoding!, found)
+        const copy = redactedCopy(f, r.text!, r.encoding!, found, this.deps.replace)
         out.push(copy)
         this.approved.set(f, { kind: 'replace', file: copy }, decided)
         this.approved.set(copy, { kind: 'original' }, decided)

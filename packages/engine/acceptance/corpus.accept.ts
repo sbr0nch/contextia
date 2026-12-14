@@ -40,7 +40,22 @@ const REQUIRED_CRITICAL = [
 
 // Warning detectors: implemented but off by default. JWT is a warning,
 // not a critical (too many public/expired sample tokens to call it a credential).
-const REQUIRED_WARNING = ['jwt', 'generic_high_entropy', 'internal_hostname', 'private_ip', 'email', 'credit_card', 'iban']
+const REQUIRED_WARNING = [
+  'jwt',
+  'generic_high_entropy',
+  'internal_hostname',
+  'private_ip',
+  'email',
+  'credit_card',
+  'iban',
+  // what pseudonymization replaces besides them (acceptance/pii.accept.ts measures it on documents)
+  'swiss_ahv',
+  'swiss_uid',
+  'dach_phone',
+  'street_address',
+  'ip_address',
+  'url',
+]
 
 function findsOwnType(d: Detector, text: string): boolean {
   return detect(text, { enabledDetectors: [d.id] }).some((f) => f.type === d.id)

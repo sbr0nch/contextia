@@ -154,7 +154,7 @@ Stop a commit that adds a secret, with [pre-commit](https://pre-commit.com). In
 ```yaml
 repos:
   - repo: https://github.com/sbr0nch/contextia
-    rev: v2.5.0
+    rev: v2.6.0
     hooks:
       - id: contextia          # needs Node 20+; fetches the CLI with npx once
       # - id: contextia-system # or: the contextia you installed with npm i -g
@@ -170,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: sbr0nch/contextia@v2.5.0
+      - uses: sbr0nch/contextia@v2.6.0
         # with:
         #   paths: src config   # default: the files the push or pull request changed
         #   all: true           # also personal data (emails, IBANs, phone numbers)
@@ -221,13 +221,25 @@ for the same checks in other tools.
 
 ## What it detects
 
-130 detectors, 108 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
+136 detectors, 108 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
 Google, Azure, Twilio, SendGrid, Figma, Atlassian, Terraform Cloud, Dropbox, Vercel, Okta and
 more, plus PEM private keys, `.env` secrets, session cookies, wallet recovery phrases, database
-connection strings and JWTs. Personal data (emails, phone numbers, IBANs, card numbers, identity
-and tax numbers from Italy, Spain, France, Germany, the UK, the US and India) is one switch away:
-`--personal` in the terminal, "Personal data" in the extension. Add your own values/patterns to
-always redact.
+connection strings and JWTs. Personal data (emails, phone numbers from Switzerland, Liechtenstein,
+Germany, Austria and Italy, IBANs, card numbers, street addresses, public IP addresses, Swiss AHV
+and UID numbers with their check digits, identity and tax numbers from Italy, Spain, France,
+Germany, the UK, the US and India) is one switch away: `--personal` in the terminal, "Personal
+data" in the extension. Add your own values/patterns to always redact.
+
+In the extension, what is found can be replaced with numbered placeholders that say what was
+there (`[EMAIL_1]`, `[IBAN_2]`, `[CUSTOMER_1]` from your own CSV list of customers and projects),
+the same placeholder for the same value while the tab is open, so the AI can still tell people
+apart. Pointing at a placeholder in the answer shows its value, and Ctrl+C copies the answer with
+the values back, on your computer only. It can also flag a text that says it is confidential
+("Streng vertraulich", "Riservato"). Names it sees after Herr, Frau, Signora or Monsieur, in a
+greeting, a signature or an e-mail header are suggested, and replaced when you accept them. This
+is pseudonymization, not anonymization: a name nobody listed or accepted stays in the text.
+[docs/PSEUDONYMIZATION.md](docs/PSEUDONYMIZATION.md) has what it does, what it does not, and the
+results on a made-up test set in German, Italian and English.
 
 Next to gitleaks and TruffleHog on the same 122 secrets, pasted the way people paste them,
 Contextia's defaults caught 117, gitleaks 64 and TruffleHog (run offline) 41, with one false
@@ -272,4 +284,5 @@ Third-party rule patterns and their licenses are recorded in [`NOTICE`](./NOTICE
 
 Maintained in spare time by one person: issues are read as time allows, and pull requests are
 welcome. Support, and what happens if the project stops: [`SUPPORT.md`](./SUPPORT.md). For a security or procurement review (data,
-permissions, SBOM, testing): [`docs/PROCUREMENT.md`](./docs/PROCUREMENT.md).
+permissions, SBOM, testing): [`docs/PROCUREMENT.md`](./docs/PROCUREMENT.md). To see with Wireshark
+what leaves your computer: [`docs/VERIFY-WITH-WIRESHARK.md`](./docs/VERIFY-WITH-WIRESHARK.md).

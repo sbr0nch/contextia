@@ -292,13 +292,16 @@ describe('managed schema', () => {
       mode: 'warn', enabledDetectors: [], personalData: true, severityOverrides: {},
       allowlist: { values: [], patterns: [] }, redactlist: { values: [], patterns: [] },
       userAllowlist: true, signature: true, localStatsUrl: 'http://127.0.0.1:8787/x', extraSites: [],
+      pseudonyms: true, restore: true, dictionary: [], confidential: true, confidentialTerms: [],
     }
     expect(Object.keys(readPolicy(full)).sort()).toEqual(Object.keys(schema.properties).sort())
     expect(schema.properties.mode.enum).toEqual(['warn', 'auto-redact', 'block', 'off'])
   })
 
+  // A permission with a warning disables the extension on update until the person accepts it.
+  // contextMenus (the right-click "replace with a placeholder") has none, in Chrome and in Firefox.
   it('asks only for permissions without an install-time warning', () => {
-    expect(manifest.permissions).toEqual(['storage', 'scripting'])
+    expect(manifest.permissions).toEqual(['storage', 'scripting', 'contextMenus'])
     expect(manifest.optional_host_permissions).toContain('https://*/*')
   })
 })

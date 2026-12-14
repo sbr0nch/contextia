@@ -28,6 +28,9 @@ found is sent to the provider that issued it, and to no one else, to ask whether
 it still works. See
 [The command-line tool](#the-command-line-tool).
 
+You can check this yourself, with Wireshark, in about fifteen minutes:
+[docs/VERIFY-WITH-WIRESHARK.md](docs/VERIFY-WITH-WIRESHARK.md).
+
 ## What Contextia processes
 
 To do its job, the extension reads the text you type or paste into the chat
@@ -48,6 +51,18 @@ On first install the extension opens a local welcome page, part of the
 extension, where you can try the detection on text you type. It loads nothing
 from the network.
 
+When a value is replaced with a numbered placeholder (`[EMAIL_1]`), the
+extension keeps which value each placeholder stands for in the memory of that
+tab, so the same value gets the same placeholder and you can see it again in
+the answer. It is never written to disk and never sent, and it is gone when the
+tab is closed or reloaded. "Forget them now" in the popup clears it sooner.
+
+With personal data on, the extension also suggests words in your message that
+look like names (after Herr, Frau, Monsieur or Signora, in a greeting or a
+signature). It finds them with rules in your browser; nothing is sent to find
+them. The names you accept, and the ones you mark "Not a name", are kept in the
+same tab's memory, and go with it.
+
 ## What Contextia stores
 
 Contextia stores a small amount of data **locally on your device only**, using the
@@ -60,6 +75,9 @@ synced. It consists of:
   detector type, the severity, and the action taken (flagged / redacted / allowed
   / blocked). **The matched secret value itself is never stored.**
 - **Aggregate counters**: e.g. how many secrets were caught.
+- **Your list of names**, if you import one (customers, projects, people to
+  replace with placeholders), and the words of your own that mark a confidential
+  text. They are kept with your settings.
 - **A copy of your organization's policy**, if your browser is managed and the
   administrator set one for Contextia, so the settings it fixes apply at once.
 
@@ -82,6 +100,9 @@ You can clear all of this at any time from the extension's popup or options page
   Microsoft 365 Copilot), so the extension can scan that site's composer the same
   way. Nothing is requested otherwise, and removing the site takes the access
   back.
+- **`contextMenus`**: one right-click entry on the supported sites, "Contextia:
+  replace with a placeholder", for a name you select. The name is kept in that
+  tab's memory and nowhere else.
 
 ## The command-line tool
 
