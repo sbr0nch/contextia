@@ -16,6 +16,16 @@ export interface Finding {
   match: string
   /** Why this was flagged: safe to show/persist (contains no secret value). */
   rationale: string
+  /**
+   * What kind of data it is, for a pseudonym such as [CUSTOMER_1]. Set by findings that know it
+   * better than their type (a dictionary entry's own category); otherwise derived from the type.
+   */
+  category?: string
+  /**
+   * What the value names, when two spellings name the same thing ("Müller AG", "MUELLER AG"):
+   * findings with the same entity get the same pseudonym.
+   */
+  entity?: string
 }
 
 /** A raw match from a detector, before the engine assigns identity/severity. */

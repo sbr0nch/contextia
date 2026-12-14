@@ -31,7 +31,8 @@ function representative(a: Finding, b: Finding): Finding {
   return b.end - b.start > a.end - a.start ? b : a
 }
 
-interface Cluster {
+/** A run of overlapping findings: the union of their spans, named by one of them. */
+export interface Cluster {
   start: number
   end: number
   pick: Finding
@@ -45,7 +46,7 @@ interface Cluster {
  * critical at [15,60] must not leave [20,60] in clear. The cluster is labelled
  * with its highest-severity member, a format detector over a name-based one, then the longest.
  */
-function clusterOverlaps(findings: readonly Finding[]): Cluster[] {
+export function clusterOverlaps(findings: readonly Finding[]): Cluster[] {
   const ordered = [...findings].sort(
     (a, b) => a.start - b.start || severityRank[a.severity] - severityRank[b.severity] || b.end - a.end,
   )

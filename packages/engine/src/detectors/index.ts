@@ -44,6 +44,9 @@ import { urlCredentialParam } from './url-credential-param.js'
 import { passwordInText } from './password-in-text.js'
 import { pgpPrivateKey, privateKeyPartial, puttyPrivateKey } from './key-blocks.js'
 import { generated } from './generated.js'
+import { swissAhv, swissUid, streetAddress } from './switzerland.js'
+import { dachPhone } from './dach-phone.js'
+import { url, ipAddress } from './network.js'
 
 /** The active detector registry. Add new detectors here. */
 export const detectors: Detector[] = [
@@ -95,6 +98,12 @@ export const detectors: Detector[] = [
   italyPartitaIva,
   italyIdCard,
   italyPhone,
+  swissAhv,
+  swissUid,
+  dachPhone,
+  streetAddress,
+  ipAddress,
+  url,
   ...europe,
   ...generated,
 ]
@@ -106,13 +115,18 @@ export const detectorsById: ReadonlyMap<string, Detector> = new Map(
 
 /**
  * The personal-data detectors, for a "personal data" switch in one click: identity, tax and
- * social-security numbers, bank and card numbers, email addresses and phone numbers. All of them
- * are warnings and off by default.
+ * social-security numbers, bank and card numbers, email addresses, phone numbers, street
+ * addresses and public IP addresses. All of them are warnings and off by default.
  */
 export const PERSONAL_DATA: readonly string[] = [
   'email',
   'phone_e164',
   'italy_phone',
+  'dach_phone',
+  'street_address',
+  'ip_address',
+  'swiss_ahv',
+  'swiss_uid',
   'credit_card',
   'iban',
   'italy_codice_fiscale',
