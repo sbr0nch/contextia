@@ -270,6 +270,8 @@ describe('the dictionary', () => {
     expect(exact!.rationale).toBe('Matched a name in your list.')
     expect(close!.rationale).toMatch(/spelled slightly differently/)
     expect(close!.entity).toBe('brunner ag')
+    const [named] = dictionaryFindings('Hans Müller', dict([{ term: 'Hans Müller', category: 'PERSON', fuzzy: false, label: 'Person you marked' }]))
+    expect(named).toMatchObject({ label: 'Person you marked', category: 'PERSON' })
   })
 })
 
@@ -406,6 +408,28 @@ describe('placeholders', () => {
     expect(p.size).toBe(0)
     expect(p.rehydrate('[IBAN_1]')).toBe('[IBAN_1]')
     expect(p.placeholderFor('IBAN', 'x')).toBe('[IBAN_1]')
+  })
+
+  it('says what a placeholder stands for and where its own placeholders are', () => {
+    const p = new Pseudonymizer()
+    expect(p.placeholderFor('EMAIL', 'anna@example.ch')).toBe('[EMAIL_1]')
+    expect(p.valueOf('[EMAIL_1]')).toBe('anna@example.ch')
+    expect(p.valueOf('[EMAIL_2]')).toBeUndefined()
+    expect(p.find('An [EMAIL_1], nicht [EMAIL_2], wieder [EMAIL_1]')).toEqual([
+      { placeholder: '[EMAIL_1]', start: 3, end: 12 },
+      { placeholder: '[EMAIL_1]', start: 38, end: 47 },
+    ])
+  })
+
+  it('makes a copy that can be changed without changing the original', () => {
+    const p = new Pseudonymizer()
+    p.placeholderFor('EMAIL', 'anna@example.ch')
+    const c = p.copy()
+    expect(c.placeholderFor('EMAIL', 'ANNA@example.ch')).toBe('[EMAIL_1]')
+    expect(c.placeholderFor('EMAIL', 'ben@example.ch')).toBe('[EMAIL_2]')
+    expect(p.size).toBe(1)
+    expect(p.valueOf('[EMAIL_2]')).toBeUndefined()
+    expect(p.placeholderFor('EMAIL', 'carla@example.ch')).toBe('[EMAIL_2]')
   })
 
   it('leaves a text with nothing found as it is', () => {

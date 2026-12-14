@@ -305,6 +305,13 @@ function renderPseudonyms(app: HTMLElement): void {
       policy.pseudonyms !== undefined,
       (v) => void persist({ pseudonyms: v }),
     ),
+    switchLine(
+      'Show and copy the real values',
+      'Point at a placeholder in the AI’s answer to see what it stands for; text you copy from the page with Ctrl+C gets the real values back. On this computer only: the page keeps the placeholders, because its scripts belong to the AI provider and could read anything written into it. For an answer copied with the site’s own Copy button, paste it into Contextia’s toolbar popup.',
+      shown.restore,
+      policy.restore !== undefined,
+      (v) => void persist({ restore: v }),
+    ),
   )
 
   // the person's list, from a CSV chosen here and read here
@@ -383,7 +390,7 @@ function renderPseudonyms(app: HTMLElement): void {
     el(
       'p',
       'cx-muted',
-      'This is pseudonymization, not anonymization. Contextia replaces values with a fixed format (e-mail, phone, IBAN, AHV, card number, address, keys) and the names in your list. A name that is not in your list is not found, and the words around a placeholder can still say who it is. Pseudonymized data is still personal data under the Swiss FADP and the GDPR.',
+      'This is pseudonymization, not anonymization. Contextia replaces values with a fixed format (e-mail, phone, IBAN, AHV, card number, address, keys) and the names in your list. A name that is not in your list is not found: select it in the message, right-click and choose “Contextia: replace with a placeholder”. The words around a placeholder can still say who it is. Pseudonymized data is still personal data under the Swiss FADP and the GDPR.',
     ),
   )
   app.append(c)

@@ -4493,7 +4493,7 @@ function dictionaryFindings(text, dict) {
   return dictionaryMatches(text, dict).map((m) => ({
     id: `dictionary:${m.start}:${m.end}`,
     type: "dictionary",
-    label: `Your list: ${m.entry.category}`,
+    label: m.entry.label ?? `Your list: ${m.entry.category}`,
     severity: "warning",
     start: m.start,
     end: m.end,
@@ -4633,7 +4633,7 @@ function pseudonymSpans(findings) {
   return clusterOverlaps(findings).map((c) => ({ start: c.start, end: c.end, category: categoryOf(c.pick), finding: c.pick }));
 }
 var PLACEHOLDER3 = /\[([A-Z][A-Z0-9_]*)_(\d+)\]/g;
-var Pseudonymizer = class {
+var Pseudonymizer = class _Pseudonymizer {
   /** category + identity → placeholder */
   byIdentity = /* @__PURE__ */ new Map();
   /** placeholder → the value as it was first written */
@@ -4678,6 +4678,30 @@ var Pseudonymizer = class {
    */
   rehydrate(text) {
     return text.replace(PLACEHOLDER3, (p) => this.originals.get(p) ?? p);
+  }
+  /** The value a placeholder stands for, as it was first written. Undefined for one it did not hand out. */
+  valueOf(placeholder) {
+    return this.originals.get(placeholder);
+  }
+  /** Where `text` holds placeholders this pseudonymizer handed out. Others are not listed. */
+  find(text) {
+    const found = [];
+    for (const m of text.matchAll(PLACEHOLDER3)) {
+      if (this.originals.has(m[0])) found.push({ placeholder: m[0], start: m.index, end: m.index + m[0].length });
+    }
+    return found;
+  }
+  /**
+   * A copy with the same placeholders, to change without changing this one: pseudonymizing a text
+   * on the copy shows which placeholders it would get, and the next value here still gets the
+   * number it would have had.
+   */
+  copy() {
+    const c = new _Pseudonymizer();
+    for (const [k, v] of this.byIdentity) c.byIdentity.set(k, v);
+    for (const [k, v] of this.originals) c.originals.set(k, v);
+    for (const [k, v] of this.counts) c.counts.set(k, v);
+    return c;
   }
   /** The placeholders handed out, in order, with their category. Values are not included. */
   placeholders() {

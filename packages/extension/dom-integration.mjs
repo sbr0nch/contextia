@@ -934,6 +934,147 @@ async function welcomeCases(ctx, sw, welcome) {
   return { failed: lines.filter(([ok]) => !ok).length, count: lines.length }
 }
 
+// Pseudonymization, phase 2: what the AI would get, putting one value back, a name marked by hand,
+// and the values back on this computer only (Ctrl+C, the card under the pointer, the popup).
+const ANSWER = 'Liebe <b>[PERSON_1]</b>, die Rückerstattung geht auf [IBAN_1]. Bei Fragen: [EMAIL_1]. Gruss'
+const restorePage = (composer) => `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;font:15px system-ui">
+<div id="answer" style="width:600px;margin:30px auto;line-height:1.6">${ANSWER}</div><form style="width:600px;margin:20px auto">${composer}</form></body></html>`
+const BOX = '<textarea id="t" style="width:600px;height:100px"></textarea>'
+const EDIT = '<div id="t" contenteditable="true" style="min-height:80px;border:1px solid #999"><p><br></p></div>'
+const PERSONAL = ['email', 'iban', 'dach_phone']
+
+async function restoreCases(ctx, sw) {
+  const lines = []
+  const check = (ok, name, detail = '') => lines.push([ok, name, detail])
+  const open = async (settings, composer = BOX) => {
+    await sw.evaluate((s) => chrome.storage.local.set({ settings: s, log: [], stats: {} }), settings)
+    const pg = await ctx.newPage()
+    await pg.route('**/*', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: restorePage(composer) }))
+    await pg.goto('https://claude.ai/', { waitUntil: 'domcontentloaded' })
+    await pg.waitForTimeout(700)
+    await pg.click('#t')
+    return pg
+  }
+  const text = (pg) => pg.evaluate(() => { const t = document.getElementById('t'); return t.value ?? t.innerText.replace(/\n+$/, '') })
+  const inHud = (pg, sel) => pg.evaluate((sel) => [...document.getElementById('contextia-hud').shadowRoot.querySelectorAll(sel)].map((n) => n.textContent), sel)
+  const clickHud = (pg, label, within = '') =>
+    pg.evaluate(([label, within]) => {
+      const r = document.getElementById('contextia-hud').shadowRoot
+      const scope = within ? [...r.querySelectorAll('.cx-row')].find((n) => n.textContent.includes(within)) : r
+      ;[...scope.querySelectorAll('button')].find((b) => b.textContent === label).click()
+    }, [label, within])
+  const openPanel = (pg) => pg.evaluate(() => document.getElementById('contextia-hud').shadowRoot.querySelector('.cx-indicator').click())
+  const copyAnswer = (pg) =>
+    pg.evaluate(() => {
+      const a = document.getElementById('answer')
+      getSelection().selectAllChildren(a)
+      const dt = new DataTransfer()
+      const ev = new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true })
+      a.dispatchEvent(ev)
+      return { plain: dt.getData('text/plain'), html: dt.getData('text/html'), page: a.textContent }
+    })
+
+  // put one value back
+  let pg = await open({ mode: 'auto-redact', enabledDetectors: PERSONAL })
+  await pg.keyboard.insertText('Bitte an anna@example.com, IBAN CH93 0076 2011 6238 5295 7')
+  await pg.waitForTimeout(700)
+  await openPanel(pg)
+  await pg.waitForTimeout(150)
+  const listed = (await inHud(pg, '.cx-sub')).join() + ' ' + (await inHud(pg, '.cx-row .cx-prev')).join(' ')
+  check((await text(pg)) === 'Bitte an [EMAIL_1], IBAN [IBAN_1]' && listed.startsWith('2 placeholders in this message') && !listed.includes('anna@'), 'phase 2: the panel lists the placeholders in the message, values masked', listed)
+  await clickHud(pg, 'Put back', '[EMAIL_1]')
+  await pg.waitForTimeout(700)
+  const back = await text(pg)
+  const { log } = await sw.evaluate(() => chrome.storage.local.get('log'))
+  check(back === 'Bitte an anna@example.com, IBAN [IBAN_1]' && log.some((e) => e.action === 'allowed' && e.type === 'email') && !JSON.stringify(log).includes('anna'), 'phase 2: Put back returns the value, logged as an allow without it', back)
+  await pg.close()
+
+  // the preview, in warn mode
+  pg = await open({ mode: 'warn', enabledDetectors: PERSONAL })
+  await pg.keyboard.insertText('Mail an anna@example.com und ben@example.com')
+  await pg.waitForTimeout(600)
+  await openPanel(pg)
+  await pg.waitForTimeout(150)
+  await clickHud(pg, 'Show what the AI gets')
+  await pg.waitForTimeout(150)
+  const pv = (await inHud(pg, '.cx-preview'))[0]
+  await clickHud(pg, 'Redact all')
+  await pg.waitForTimeout(500)
+  check(pv === 'Mail an [EMAIL_1] und [EMAIL_2]' && (await text(pg)) === pv, 'phase 2: the preview shows what Redact all then sends', `${pv} / ${await text(pg)}`)
+  await pg.close()
+
+  // a name marked by hand, then the answer's values back
+  pg = await open({ mode: 'auto-redact', enabledDetectors: PERSONAL }, EDIT)
+  const tab = await sw.evaluate(async () => (await chrome.tabs.query({ url: 'https://claude.ai/*' })).at(-1).id)
+  await sw.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'cx-add-term', category: 'PERSON', text: ' Hans  Müller ' }), tab)
+  await pg.waitForTimeout(200)
+  await pg.click('#t')
+  await pg.keyboard.insertText('Termin mit Hans Müller und HANS MUELLER, Mail hans@example.com')
+  await pg.waitForTimeout(800)
+  const marked = await text(pg)
+  check(marked === 'Termin mit [PERSON_1] und [PERSON_1], Mail [EMAIL_1]', 'phase 2: a name marked by hand is replaced, written either way', marked)
+  const copied = await copyAnswer(pg)
+  check(
+    copied.plain === 'Liebe Hans Müller, die Rückerstattung geht auf [IBAN_1]. Bei Fragen: hans@example.com. Gruss' && copied.html.includes('>Hans Müller</b>') && copied.page.includes('[PERSON_1]') && !copied.page.includes('Hans'),
+    'phase 2: Ctrl+C gets the values back, the page keeps the placeholders',
+    copied.plain,
+  )
+  const at = await pg.evaluate(() => {
+    const node = [...document.getElementById('answer').childNodes].find((n) => n.nodeType === 3 && n.data.includes('[EMAIL_1]'))
+    const r = document.createRange()
+    r.setStart(node, node.data.indexOf('[EMAIL_1]'))
+    r.setEnd(node, node.data.indexOf('[EMAIL_1]') + 9)
+    const b = r.getBoundingClientRect()
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 }
+  })
+  await pg.mouse.move(at.x, at.y)
+  await pg.waitForTimeout(300)
+  const cdp = await ctx.newCDPSession(pg)
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true })
+  const seen = []
+  const walk = (n, inCard) => {
+    const here = inCard || (n.attributes ?? []).includes('contextia-values')
+    if (here && n.nodeType === 3) seen.push(n.nodeValue)
+    for (const c of [...(n.children ?? []), ...(n.shadowRoots ?? [])]) walk(c, here)
+  }
+  walk(root, false)
+  const hidden = await pg.evaluate(() => document.getElementById('contextia-values')?.shadowRoot === null)
+  check(seen.join(' ').includes('hans@example.com') && hidden, 'phase 2: pointing at a placeholder shows its value, in a card the page cannot read', seen.join(' '))
+  await cdp.detach()
+
+  // the toolbar popup over this tab
+  const id = new URL(sw.url()).host
+  const popup = await ctx.newPage()
+  await popup.addInitScript((tab) => (chrome.tabs.query = async () => [{ id: tab }]), tab)
+  await popup.goto(`chrome-extension://${id}/popup.html`)
+  await popup.waitForTimeout(600)
+  const listedHere = await popup.evaluate(() => document.body.innerText)
+  await popup.fill('#cx-restore', 'Sehr geehrter [PERSON_1], Ihre Adresse [EMAIL_1] ist korrekt.')
+  await popup.waitForTimeout(400)
+  const restored = await popup.evaluate(() => document.querySelector('.cx-restored')?.textContent)
+  check(
+    listedHere.includes('[PERSON_1]') && listedHere.includes('Person you marked') && restored === 'Sehr geehrter Hans Müller, Ihre Adresse hans@example.com ist korrekt.',
+    'phase 2: the popup lists the tab’s placeholders and restores a pasted answer',
+    restored,
+  )
+  await popup.getByRole('button', { name: 'Forget them now' }).click()
+  await popup.waitForTimeout(300)
+  const after = await copyAnswer(pg)
+  check(after.plain === '', 'phase 2: Forget them now: nothing left to put back', after.plain)
+  await popup.close()
+  await pg.close()
+
+  // turned off: the copy is the browser's own
+  pg = await open({ mode: 'auto-redact', enabledDetectors: PERSONAL, restore: false })
+  await pg.keyboard.insertText('an hans@example.com')
+  await pg.waitForTimeout(700)
+  check((await copyAnswer(pg)).plain === '', 'phase 2: with the setting off, copying is left to the browser')
+  await pg.close()
+
+  for (const [ok, name, detail] of lines) console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail ? `\n          ${detail}` : ''}`)
+  return { failed: lines.filter(([ok]) => !ok).length, count: lines.length }
+}
+
 async function main() {
   if (!existsSync(DIST)) {
     console.error('build the extension first: npm run build --workspace @sbr0nch/contextia-extension')
@@ -974,6 +1115,9 @@ async function main() {
     const f = await fileCases(ctx, sw)
     failed += f.failed
     extra += f.count
+    const r = await restoreCases(ctx, sw)
+    failed += r.failed
+    extra += r.count
   } finally {
     await close()
   }

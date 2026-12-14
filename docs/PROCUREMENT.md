@@ -55,6 +55,7 @@ protection officer. The facts they will ask for:
 |---|---|
 | `storage` | Settings, the local log, the policy copy |
 | `scripting` | Register the composer script on sites added at run time, and only those |
+| `contextMenus` | One right-click entry on the watched sites: replace a selected name with a placeholder |
 | Host access to the listed AI chat sites | Read the chat box there |
 | Optional: `https://*/*` | Asked for one site at a time, when a person or the policy adds an AI site. Granting one host grants only that host |
 | Optional: `127.0.0.1`, `localhost` | Only if the local stats endpoint is turned on |

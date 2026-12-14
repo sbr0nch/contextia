@@ -20,7 +20,8 @@ see [What it does not do](#what-it-does-not-do).
 
 Everything happens in the browser (or in the local proxy). Nothing is sent anywhere to be
 recognised, and there is no language model: the rules are written out in the code
-(`packages/engine/src`) and can be read.
+(`packages/engine/src`) and can be read. To see with Wireshark that only the placeholders leave,
+follow [VERIFY-WITH-WIRESHARK.md](VERIFY-WITH-WIRESHARK.md).
 
 ## What it replaces
 
@@ -101,13 +102,52 @@ is nothing in the marking to replace, so it has no Redact button. You can add wo
 (a project, a system), and an administrator can add them for everyone. Attached files are
 checked for values, not for markings.
 
+## Before you send: what the AI gets, and changing it
+
+The Contextia panel (the badge at the bottom right) shows what it found in the message:
+
+- **Show what the AI gets**: the message as it will be sent after "Redact all", with the
+  placeholders it will get. Looking hands nothing out: a value seen for the first time gets its
+  number only when it is really replaced.
+- **Something it missed**: select the name, right-click and choose **Contextia: replace with a
+  placeholder**, then *A person*, *A company* or *Something else*. From then on the name is
+  replaced like one in your list (`[PERSON_1]`, `[COMPANY_1]`, `[TERM_1]`), also written in
+  capitals or with ue for ü, in this tab only. This is the way to deal with the names there is no
+  model to recognise.
+- **Something it should leave**: in Auto-redact the panel lists the placeholders in the message;
+  **Put back** returns the value and lets it through in this tab, as "Allow once" does. In Warn
+  and Block mode, "Allow once" does the same before anything is replaced. When an administrator
+  takes the allow buttons away, Put back goes with them.
+
+## The answer: getting the values back
+
+The AI answers with the placeholders it was given ("Dear [PERSON_1], the refund goes to
+[IBAN_1]"). With **Show and copy the real values** on (the default), the values come back on your
+computer only:
+
+- **Point at a placeholder** in the answer: a card shows what it stands for, with a Copy button.
+  A key or a password is shown masked; Copy copies the real one.
+- **Select and copy with Ctrl+C**: the clipboard gets the text with the values back, plain and
+  formatted.
+- **The site's own Copy button** copies what the AI wrote, with the placeholders. Paste it into
+  the box in Contextia's toolbar popup to get the values back. The popup also lists the
+  placeholders of the tab and has **Forget them now**.
+
+The page keeps the placeholders, on purpose. Its scripts belong to the AI provider and can read
+anything written into it, so a value put back into the page could still leave by another way. The
+card is in a part of the page the site's scripts cannot reach.
+
+Which value each placeholder stands for is kept in the tab's memory: never written to disk, never
+sent, gone when the tab is closed or reloaded, or at once with Forget them now. It is not
+encrypted, because it never touches the disk and a key would have to sit in the same memory.
+
 ## What it does not do
 
 This is pseudonymization, not anonymization.
 
 - **A name that is not in your list is not found.** There is no language model to recognise
   "Anna Meier" as a person. In the test set below, 466 names of people who are not in the list
-  were all left in the text.
+  were all left in the text. Select one and right-click to have it replaced.
 - **The words around a placeholder can still say who it is**: "the CEO of [CUSTOMER_1] in
   Lugano" names one person.
 - **A value written in an unusual way is missed**: an IBAN broken over two lines, an e-mail

@@ -28,6 +28,8 @@ export interface DictionaryEntry {
   category: string
   /** Also find close spellings (see above). */
   fuzzy: boolean
+  /** How a match is named where it is shown. Default: "Your list: CATEGORY". */
+  label?: string
 }
 
 /** Fold a word for comparison: lower case, umlauts as two letters, accents removed. */
@@ -201,7 +203,7 @@ export function dictionaryFindings(text: string, dict: CompiledDictionary): Find
   return dictionaryMatches(text, dict).map((m) => ({
     id: `dictionary:${m.start}:${m.end}`,
     type: 'dictionary',
-    label: `Your list: ${m.entry.category}`,
+    label: m.entry.label ?? `Your list: ${m.entry.category}`,
     severity: 'warning',
     start: m.start,
     end: m.end,

@@ -108,6 +108,80 @@ async function render(): Promise<void> {
   actions.append(opts, clear)
 
   app.append(brand, headline, field, section, actions)
+  void renderTab(app, actions)
+}
+
+/** Ask the content script of the active tab. Null when the tab has none (not an AI chat). */
+async function askTab<T>(msg: object): Promise<T | null> {
+  try {
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true })
+    if (tab?.id === undefined) return null
+    return ((await api.tabs.sendMessage(tab.id, msg)) as T | undefined) ?? null
+  } catch {
+    return null
+  }
+}
+
+interface TabValues {
+  items: Array<{ placeholder: string; label: string; shown: string }>
+  restore: boolean
+}
+
+/**
+ * The placeholders of the tab this popup was opened over, what each stands for, and a box that
+ * puts the values back into a pasted answer: for an answer copied with the site's own Copy button,
+ * which copies the placeholders. The values come from the tab's memory and are shown here, in the
+ * extension's own page, never in the site's.
+ */
+async function renderTab(app: HTMLElement, before: HTMLElement): Promise<void> {
+  const values = await askTab<TabValues>({ type: 'cx-tab-values' })
+  if (!values || values.items.length === 0) return
+  const section = el('div', 'cx-section')
+  section.append(el('h2', '', 'Placeholders in this tab'))
+  const list = el('div', 'cx-log')
+  for (const it of values.items) {
+    const row = el('div', 'cx-row')
+    const left = el('div', 'cx-ph-l')
+    left.append(el('span', 'cx-ph', it.placeholder), el('span', 'cx-muted', ` ${it.label}`))
+    row.append(left, el('span', 'cx-ph-v', it.shown))
+    list.append(row)
+  }
+  section.append(list)
+  if (values.restore) {
+    const box = document.createElement('textarea')
+    box.id = 'cx-restore'
+    box.placeholder = 'Paste an answer here to get the real values back'
+    box.setAttribute('aria-label', 'Answer with placeholders')
+    const out = el('div', 'cx-restored')
+    out.setAttribute('aria-live', 'polite')
+    const copy = el('button', 'cx-primary', 'Copy with the real values') as HTMLButtonElement
+    copy.hidden = true
+    let restored = ''
+    box.addEventListener('input', () => {
+      void (async () => {
+        const r = await askTab<{ text: string }>({ type: 'cx-restore', text: box.value })
+        restored = r?.text ?? ''
+        out.textContent = restored
+        copy.hidden = restored === '' || restored === box.value
+      })()
+    })
+    copy.addEventListener('click', () => {
+      void navigator.clipboard.writeText(restored).then(
+        () => (copy.textContent = 'Copied'),
+        () => (copy.textContent = 'Not copied'),
+      )
+    })
+    section.append(box, out, copy)
+  }
+  const forget = el('button', '', 'Forget them now') as HTMLButtonElement
+  forget.addEventListener('click', () => {
+    void askTab({ type: 'cx-forget' }).then(() => section.remove())
+  })
+  const note = el('div', 'cx-muted', 'Kept in this tab’s memory only, until it is closed or reloaded.')
+  const act = el('div', 'cx-actions')
+  act.append(forget)
+  section.append(note, act)
+  app.insertBefore(section, before)
 }
 
 void render()

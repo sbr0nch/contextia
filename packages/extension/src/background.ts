@@ -1,7 +1,7 @@
 import { api } from './api.js'
 import { getEffectiveSettings, refreshPolicy } from './storage.js'
 import { isLoopbackUrl, postEvents, DEFAULT_STATS_URL, type CxEvent } from './reporter.js'
-import { syncExtraSites } from './sites.js'
+import { builtInOrigins, grantedExtraOrigins, syncExtraSites } from './sites.js'
 import { opensWelcome } from './first-run.js'
 
 // Service worker. Beyond existing, it batches secret-free catch events from the
@@ -32,9 +32,53 @@ api.runtime.onInstalled.addListener((details) => {
 // Sites added beyond the built-in ones (in Options, or by policy) get the content script once the
 // browser has granted access to them. Kept in step whenever a grant or the policy changes.
 void syncExtraSites()
-api.permissions?.onAdded?.addListener(() => void syncExtraSites())
-api.permissions?.onRemoved?.addListener(() => void syncExtraSites())
-api.runtime.onStartup?.addListener(() => void syncExtraSites()) // Firefox forgets registered scripts on restart
+api.permissions?.onAdded?.addListener(() => void sync())
+api.permissions?.onRemoved?.addListener(() => void sync())
+api.runtime.onStartup?.addListener(() => void sync()) // Firefox forgets registered scripts on restart
+api.runtime.onInstalled.addListener(() => void syncMenu())
+
+async function sync(): Promise<void> {
+  await syncExtraSites()
+  await syncMenu()
+}
+
+// Right-click on a selected name, on the sites Contextia watches: "Contextia: replace with a
+// placeholder", as a person, a company or something else. The content script of the tab then
+// looks for that name like one in the person's list, until the tab is closed (content.ts).
+const MENU = 'cx-add'
+const MENU_ITEMS: ReadonlyArray<readonly [string, string]> = [
+  ['PERSON', 'A person'],
+  ['COMPANY', 'A company'],
+  ['TERM', 'Something else'],
+]
+
+async function syncMenu(): Promise<void> {
+  const menus = api.contextMenus
+  if (!menus) return
+  try {
+    const documentUrlPatterns = [...builtInOrigins(), ...(await grantedExtraOrigins())]
+    await menus.removeAll()
+    const done = (): void => void api.runtime.lastError // a menu that already exists is not an error here
+    menus.create({ id: MENU, title: 'Contextia: replace with a placeholder', contexts: ['selection'], documentUrlPatterns }, done)
+    for (const [id, title] of MENU_ITEMS) {
+      menus.create({ id: `${MENU}:${id}`, parentId: MENU, title, contexts: ['selection'], documentUrlPatterns }, done)
+    }
+  } catch {
+    // no menu is no reason to stop the worker
+  }
+}
+
+api.contextMenus?.onClicked.addListener((info, tab) => {
+  const id = String(info.menuItemId)
+  if (!id.startsWith(`${MENU}:`) || tab?.id === undefined) return
+  const msg = { type: 'cx-add-term', category: id.slice(MENU.length + 1), text: info.selectionText ?? '' }
+  try {
+    const p = api.tabs.sendMessage(tab.id, msg) as unknown as Promise<unknown> | undefined
+    if (p && typeof p.then === 'function') p.catch(() => {}) // a tab without the content script
+  } catch {
+    // the tab went away
+  }
+})
 
 // The administrator's policy: read now and whenever it changes, and kept where the pages and
 // content scripts read it without waiting (see refreshPolicy).

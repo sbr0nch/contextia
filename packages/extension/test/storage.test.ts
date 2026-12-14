@@ -123,6 +123,8 @@ describe('defaults and stored shape', () => {
       localStatsUrl: '',
       // how a redaction is written, not an opt-in: [EMAIL_1] instead of ⟨redacted:email⟩
       pseudonyms: true,
+      // showing and copying the values behind placeholders, on this computer only
+      restore: true,
       dictionary: [],
       confidential: false,
       confidentialTerms: [],

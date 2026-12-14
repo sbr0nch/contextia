@@ -7,6 +7,7 @@ import { mask } from './mask.js'
 import { markNode } from './brand.js'
 import { alignSpan } from './align.js'
 import { redactable } from './redactable.js'
+import { PLACEHOLDER } from '@sbr0nch/contextia-engine'
 
 export interface UIHandlers {
   onRedactAll: () => void
@@ -14,6 +15,8 @@ export interface UIHandlers {
   onAllowOnce: (finding: Finding) => void
   onAllowAll: (findings: Finding[]) => void
   onAllowPattern: (finding: Finding) => void
+  /** Put one placeholder's value back into the message (an allow: hidden when allows are off). */
+  onPutBack?: (placeholder: string) => void
   /** False when an administrator's policy takes the allow buttons away. */
   canAllow?: () => boolean
 }
@@ -102,6 +105,12 @@ const STYLE = `
 .cx-mini { background:${INK}; color:${PAPER}; border:0; border-radius:0; padding:5px 10px; font-size:11px; font-weight:700; cursor:pointer; transition: background .14s ${EASE}, color .14s ${EASE}; }
 .cx-mini:hover { background:${ACID}; color:${INK}; }
 
+/* The message as the AI would get it, and the placeholders in it. */
+.cx-preview { margin-top: 8px; padding: 8px; max-height: 160px; overflow: auto; border: 1px solid ${RULE}; white-space: pre-wrap; word-break: break-word; font: 11px/1.45 ${MONO}; color: ${INK}; }
+.cx-ph { background: ${ACID}; color: ${INK}; font: 700 11px/1.3 ${MONO}; padding: 0 2px; }
+.cx-sub { padding: 7px 12px; border-top: 1px solid ${RULE}; background: #F7F7F4; font: 700 10px/1.2 ${MONO}; letter-spacing: .06em; text-transform: uppercase; color: ${INK3}; }
+.cx-hint { padding: 8px 12px; border-top: 1px solid ${RULE}; color: ${INK3}; font-size: 11px; }
+
 /* What was found, marked like a highlighter pen. Translucent, because this layer sits on
    top of the page's own text and must not hide it. Critical gets a vermilion rule under it. */
 .cx-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 2147483645; }
@@ -168,6 +177,23 @@ const STYLE = `
 .cx-modal button:focus-visible { outline: 2px solid ${INK}; outline-offset: 2px; }
 `
 
+/** A placeholder in the message being written, as the panel lists it. */
+export interface Replaced {
+  placeholder: string
+  /** What it replaced: "Email address". */
+  label: string
+  /** The value, masked as every value in this panel is. */
+  masked: string
+}
+
+/** What the panel shows besides the findings. */
+export interface Extra {
+  /** The message as the AI would get it after "Redact all". */
+  preview?: string
+  /** Placeholders already in the message, each of which can be put back. */
+  replaced?: Replaced[]
+}
+
 export class Hud {
   private host: HTMLElement
   private root: ShadowRoot
@@ -182,6 +208,9 @@ export class Hud {
   private note!: HTMLElement
   private alertNote!: HTMLElement
   private open = false
+  private previewOpen = false
+  private lastFindings: Finding[] = []
+  private lastExtra: Extra = {}
   private tipTimer: ReturnType<typeof setTimeout> | undefined
   private bannerTimer: ReturnType<typeof setTimeout> | undefined
   private noteTimer: ReturnType<typeof setTimeout> | undefined
@@ -387,7 +416,7 @@ export class Hud {
    * not do: the user reads an empty badge as "nothing found", when the honest
    * answer is that we did not look.
    */
-  setState(findings: Finding[], composer: Composer | null, mode: Mode, truncated = false): void {
+  setState(findings: Finding[], composer: Composer | null, mode: Mode, truncated = false, extra: Extra = {}): void {
     const has = findings.length > 0
     const blocked = mode === 'block' && (has || truncated)
     this.indicator.classList.toggle('cx-alert', (has || truncated) && !blocked)
@@ -407,7 +436,9 @@ export class Hud {
     this.indicator.title = truncated
       ? 'This message is longer than Contextia can scan. The end of it was not checked for secrets.'
       : ''
-    this.renderPopover(findings)
+    this.lastFindings = findings
+    this.lastExtra = extra
+    this.renderPopover(findings, extra)
     this.drawHighlights(findings, composer)
     if (!has && !truncated) {
       this.hideTip()
@@ -437,7 +468,7 @@ export class Hud {
     this.indicator.setAttribute('aria-expanded', String(open))
   }
 
-  private renderPopover(findings: Finding[]): void {
+  private renderPopover(findings: Finding[], extra: Extra = {}): void {
     this.popover.replaceChildren()
     if (findings.length === 0) {
       const wrap = el('div', 'cx-empty')
@@ -447,6 +478,7 @@ export class Hud {
       txt.append(el('div', 'cx-empty-t', 'No secrets detected'), el('div', 'cx-empty-s', 'Contextia is watching this message.'))
       wrap.append(mk, txt)
       this.popover.append(wrap)
+      this.renderExtra(extra)
       return
     }
     const head = el('div', 'cx-head')
@@ -479,6 +511,58 @@ export class Hud {
       if (canAllow) row.append(act)
       this.popover.append(row)
     }
+    this.renderExtra(extra)
+  }
+
+  /**
+   * Below the findings: what the AI would get, the placeholders already in the message (each can be
+   * put back), and how to add a name Contextia missed.
+   */
+  private renderExtra(extra: Extra): void {
+    if (extra.preview !== undefined) {
+      const box = el('div', 'cx-row')
+      const toggle = el('button', 'cx-ghost', this.previewOpen ? 'Hide what the AI gets' : 'Show what the AI gets') as HTMLButtonElement
+      toggle.setAttribute('aria-expanded', String(this.previewOpen))
+      toggle.addEventListener('click', () => {
+        this.previewOpen = !this.previewOpen
+        this.renderPopover(this.lastFindings, this.lastExtra)
+      })
+      box.append(toggle)
+      if (this.previewOpen) {
+        const pre = el('div', 'cx-preview')
+        pre.setAttribute('aria-label', 'The message after Redact all')
+        let at = 0
+        for (const m of extra.preview.matchAll(PLACEHOLDER)) {
+          pre.append(document.createTextNode(extra.preview.slice(at, m.index)), el('mark', 'cx-ph', m[0]))
+          at = m.index + m[0].length
+        }
+        pre.append(document.createTextNode(extra.preview.slice(at)))
+        box.append(pre)
+      }
+      this.popover.append(box)
+    }
+    const replaced = extra.replaced ?? []
+    if (replaced.length > 0) {
+      const head = el('div', 'cx-sub', replaced.length === 1 ? '1 placeholder in this message' : `${replaced.length} placeholders in this message`)
+      this.popover.append(head)
+      const canAllow = this.handlers.canAllow?.() !== false && this.handlers.onPutBack !== undefined
+      for (const r of replaced) {
+        const row = el('div', 'cx-row')
+        const top = el('div', 'cx-row-top')
+        const lbl = el('div', 'cx-row-label')
+        lbl.append(el('span', 'cx-ph', r.placeholder), el('span', 'cx-name', r.label))
+        top.append(lbl)
+        if (canAllow) {
+          const back = el('button', 'cx-ghost', 'Put back') as HTMLButtonElement
+          back.title = 'Send the real value instead of the placeholder'
+          back.addEventListener('click', () => this.handlers.onPutBack?.(r.placeholder))
+          top.append(back)
+        }
+        row.append(top, el('div', 'cx-prev', r.masked))
+        this.popover.append(row)
+      }
+    }
+    this.popover.append(el('div', 'cx-hint', 'Missed a name? Select it, right-click, then “Contextia: replace with a placeholder”.'))
   }
 
   private drawHighlights(findings: Finding[], composer: Composer | null): void {

@@ -28,6 +28,9 @@ found is sent to the provider that issued it, and to no one else, to ask whether
 it still works. See
 [The command-line tool](#the-command-line-tool).
 
+You can check this yourself, with Wireshark, in about fifteen minutes:
+[docs/VERIFY-WITH-WIRESHARK.md](docs/VERIFY-WITH-WIRESHARK.md).
+
 ## What Contextia processes
 
 To do its job, the extension reads the text you type or paste into the chat
@@ -82,6 +85,9 @@ You can clear all of this at any time from the extension's popup or options page
   Microsoft 365 Copilot), so the extension can scan that site's composer the same
   way. Nothing is requested otherwise, and removing the site takes the access
   back.
+- **`contextMenus`**: one right-click entry on the supported sites, "Contextia:
+  replace with a placeholder", for a name you select. The name is kept in that
+  tab's memory and nowhere else.
 
 ## The command-line tool
 

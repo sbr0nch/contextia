@@ -50,6 +50,7 @@ person's choice, and the settings page shows it as "Set by your organization", g
 | `localStatsUrl` | a loopback URL for the catch counts (see section 4); anything else is ignored |
 | `extraSites` | more sites to watch: `["m365.cloud.microsoft", "chat.example.com"]` |
 | `pseudonyms` | `true`: numbered placeholders (`[EMAIL_1]`, `[CUSTOMER_2]`); `false`: `⟨redacted:type⟩` |
+| `restore` | `true`: pointing at a placeholder shows its value and Ctrl+C copies the values, on that computer only; `false`: placeholders stay placeholders |
 | `dictionary` | names to pseudonymize for everyone, added to each person's own list: `[{ "term": "Brunner Logistik AG", "category": "CUSTOMER", "fuzzy": true }]` |
 | `confidential` | `true`: flag a message that says it is confidential ("Streng vertraulich", "Riservato"); Block mode stops it |
 | `confidentialTerms` | more words that mark a confidential text: `["Projekt Alpstein"]` |

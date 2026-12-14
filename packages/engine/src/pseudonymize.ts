@@ -177,6 +177,33 @@ export class Pseudonymizer {
     return text.replace(PLACEHOLDER, (p) => this.originals.get(p) ?? p)
   }
 
+  /** The value a placeholder stands for, as it was first written. Undefined for one it did not hand out. */
+  valueOf(placeholder: string): string | undefined {
+    return this.originals.get(placeholder)
+  }
+
+  /** Where `text` holds placeholders this pseudonymizer handed out. Others are not listed. */
+  find(text: string): Array<{ placeholder: string; start: number; end: number }> {
+    const found: Array<{ placeholder: string; start: number; end: number }> = []
+    for (const m of text.matchAll(PLACEHOLDER)) {
+      if (this.originals.has(m[0])) found.push({ placeholder: m[0], start: m.index, end: m.index + m[0].length })
+    }
+    return found
+  }
+
+  /**
+   * A copy with the same placeholders, to change without changing this one: pseudonymizing a text
+   * on the copy shows which placeholders it would get, and the next value here still gets the
+   * number it would have had.
+   */
+  copy(): Pseudonymizer {
+    const c = new Pseudonymizer()
+    for (const [k, v] of this.byIdentity) c.byIdentity.set(k, v)
+    for (const [k, v] of this.originals) c.originals.set(k, v)
+    for (const [k, v] of this.counts) c.counts.set(k, v)
+    return c
+  }
+
   /** The placeholders handed out, in order, with their category. Values are not included. */
   placeholders(): Array<{ placeholder: string; category: string }> {
     return [...this.originals.keys()].map((placeholder) => ({ placeholder, category: placeholder.slice(1, placeholder.lastIndexOf('_')) }))

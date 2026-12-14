@@ -31,6 +31,11 @@ export interface Settings {
    * the same placeholder for the same value within the tab. Off: ⟨redacted:type⟩ as before.
    */
   pseudonyms: boolean
+  /**
+   * Show what a placeholder stands for when the pointer is on it, and put the values back in text
+   * copied from the page. On this computer only: the page keeps the placeholders.
+   */
+  restore: boolean
   /** The person's own list of names (customers, projects, people), imported from a CSV. */
   dictionary: DictionaryEntry[]
   /** Warn when a text says it is confidential ("Streng vertraulich", "Riservato"). Off by default. */
@@ -67,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   localStatsEnabled: false,
   localStatsUrl: '',
   pseudonyms: true,
+  restore: true,
   dictionary: [],
   confidential: false,
   confidentialTerms: [],
@@ -111,6 +117,8 @@ export interface Policy {
   extraSites?: string[]
   /** Numbered placeholders ([EMAIL_1]) or ⟨redacted:type⟩. */
   pseudonyms?: boolean
+  /** Show and copy the values behind the placeholders on this computer. */
+  restore?: boolean
   /** Names everyone's list holds (customers, projects). Added to the person's own. */
   dictionary?: DictionaryEntry[]
   /** Warn when a text says it is confidential. */
@@ -182,6 +190,7 @@ export function readPolicy(raw: unknown): Policy {
   const sites = strings(r['extraSites'])
   if (sites) p.extraSites = [...new Set(sites.map(siteHost).filter((h): h is string => h !== null))]
   if (typeof r['pseudonyms'] === 'boolean') p.pseudonyms = r['pseudonyms']
+  if (typeof r['restore'] === 'boolean') p.restore = r['restore']
   const dictionary = readDictionary(r['dictionary'])
   if (dictionary) p.dictionary = dictionary
   if (typeof r['confidential'] === 'boolean') p.confidential = r['confidential']
@@ -250,6 +259,7 @@ export function applyPolicy(user: Settings, policy: Policy): Settings {
     localStatsEnabled: policy.localStatsUrl !== undefined || user.localStatsEnabled,
     localStatsUrl: policy.localStatsUrl ?? user.localStatsUrl,
     pseudonyms: policy.pseudonyms ?? user.pseudonyms,
+    restore: policy.restore ?? user.restore,
     dictionary: policy.dictionary ? [...user.dictionary, ...policy.dictionary] : user.dictionary,
     confidential: policy.confidential ?? user.confidential,
     confidentialTerms: policy.confidentialTerms ? [...new Set([...user.confidentialTerms, ...policy.confidentialTerms])] : user.confidentialTerms,

@@ -68,6 +68,11 @@
       "description": "true: found values are replaced by placeholders that say what they were ([EMAIL_1], [IBAN_2]), the same one for the same value within a tab. false: ⟨redacted:type⟩.",
       "type": "boolean"
     },
+    "restore": {
+      "title": "Show and copy the real values",
+      "description": "true: pointing at a placeholder shows its value, and text copied from the page gets the values back, on this computer only. false: placeholders stay placeholders.",
+      "type": "boolean"
+    },
     "dictionary": {
       "title": "List of names",
       "description": "Customers, projects and people to pseudonymize, added to each person's own list. category names the placeholder ([CUSTOMER_1]); fuzzy also finds typos and missing letters.",

@@ -21,6 +21,16 @@
   memory. A CSV list of names can be imported, and a message that says it is confidential can be
   flagged (off by default; Block mode stops it). Activity counts what was caught by kind. The
   policy can set all of it (`pseudonyms`, `dictionary`, `confidential`, `confidentialTerms`).
+- Extension: before sending, the panel shows the message as the AI will get it, lists the
+  placeholders already in it with a Put back button, and a name it missed can be selected and
+  replaced with a right-click ("Contextia: replace with a placeholder", in that tab). The new
+  `contextMenus` permission carries no install warning.
+- Extension: the values come back on this computer only. Pointing at a placeholder in the answer
+  shows its value on a card the page's scripts cannot read, Ctrl+C copies the text with the values,
+  and the toolbar popup lists the tab's placeholders and restores a pasted answer. The page itself
+  keeps the placeholders. Setting "Show and copy the real values", policy field `restore`.
+- Docs: [docs/VERIFY-WITH-WIRESHARK.md](docs/VERIFY-WITH-WIRESHARK.md), how to check with
+  Wireshark that only placeholders leave and that the extension contacts no one else.
 - CLI: `contextia proxy` and `contextia run` take `--dictionary names.csv`.
 - A made-up test set in German, Italian and English, and edge cases written before the
   detectors: `npm run bench:pii` prints precision and recall by kind. See
