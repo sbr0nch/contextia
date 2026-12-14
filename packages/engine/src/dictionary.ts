@@ -30,6 +30,11 @@ export interface DictionaryEntry {
   fuzzy: boolean
   /** How a match is named where it is shown. Default: "Your list: CATEGORY". */
   label?: string
+  /**
+   * The name this one is another way of writing, when it is not the term itself: "Keller" for
+   * "Anna Keller". A match then gets the placeholder of that name (see linkNames in names.ts).
+   */
+  entity?: string
 }
 
 /** Fold a word for comparison: lower case, umlauts as two letters, accents removed. */
@@ -67,6 +72,9 @@ function tokenize(text: string): Token[] {
   return out
 }
 
+/** A term as the dictionary compares it: its words, folded, joined by one space. */
+export const termKey = (term: string): string => tokenize(term).map((t) => t.folded).join(' ')
+
 interface Compiled {
   entry: DictionaryEntry
   words: string[]
@@ -74,7 +82,7 @@ interface Compiled {
   capital: boolean
   /** How many letters may differ in all (0 for an exact entry). */
   budget: number
-  /** The term folded, as one string: the identity of what it names. */
+  /** The term folded (or the name it is another way of writing), as one string: the identity of what it names. */
   key: string
 }
 
@@ -99,7 +107,8 @@ export function compileDictionary(entries: readonly DictionaryEntry[], opts: { a
   for (const entry of entries) {
     const words = tokenize(entry.term).map((t) => t.folded)
     if (words.length === 0) continue
-    const key = words.join(' ')
+    const entity = entry.entity === undefined ? [] : tokenize(entry.entity).map((t) => t.folded)
+    const key = (entity.length > 0 ? entity : words).join(' ')
     const first = entry.term.trim()[0]!
     const c: Compiled = {
       entry,

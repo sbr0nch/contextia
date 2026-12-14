@@ -390,7 +390,7 @@ function renderPseudonyms(app: HTMLElement): void {
     el(
       'p',
       'cx-muted',
-      'This is pseudonymization, not anonymization. Contextia replaces values with a fixed format (e-mail, phone, IBAN, AHV, card number, address, keys) and the names in your list. A name that is not in your list is not found: select it in the message, right-click and choose “Contextia: replace with a placeholder”. The words around a placeholder can still say who it is. Pseudonymized data is still personal data under the Swiss FADP and the GDPR.',
+      'This is pseudonymization, not anonymization. Contextia replaces values with a fixed format (e-mail, phone, IBAN, AHV, card number, address, keys) and the names in your list. With Personal data on, words that are almost certainly names (after Herr, Frau, Monsieur, Signora, in a greeting or a signature) are suggested in the panel and replaced when you accept them. A name it missed: select it in the message, right-click and choose “Contextia: replace with a placeholder”. The words around a placeholder can still say who it is. Pseudonymized data is still personal data under the Swiss FADP and the GDPR.',
     ),
   )
   app.append(c)

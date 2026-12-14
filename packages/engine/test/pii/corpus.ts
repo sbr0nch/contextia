@@ -77,7 +77,7 @@ const DE: Template[] = [
   // support email
   (r) => `Betreff: Rückfrage zu Rechnung ${ticket(r)}
 
-Grüezi Frau Muster
+Grüezi Frau ${m('NAME', 'Muster')}
 
 Ich habe Ihre Rechnung vom ${date(r)} über ${amount(r)} erhalten. Leider wurde sie zweimal von meiner Karte ${cardOf(r)} abgebucht.
 Bitte erstatten Sie den Betrag auf mein Konto ${ibanOf(r)}.

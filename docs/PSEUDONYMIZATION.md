@@ -109,11 +109,39 @@ The Contextia panel (the badge at the bottom right) shows what it found in the m
 - **Show what the AI gets**: the message as it will be sent after "Redact all", with the
   placeholders it will get. Looking hands nothing out: a value seen for the first time gets its
   number only when it is really replaced.
+- **Possible names**: with Personal data on, the panel lists words that are almost certainly
+  names, found by rules (below), and underlines them with a dashed line. Nothing is replaced until
+  you say so: **Replace** (or **Replace all**) and the name, and the other ways the message writes
+  it, get one placeholder; **Not a name** and it is not suggested again in this tab.
 - **Something it missed**: select the name, right-click and choose **Contextia: replace with a
   placeholder**, then *A person*, *A company* or *Something else*. From then on the name is
   replaced like one in your list (`[PERSON_1]`, `[COMPANY_1]`, `[TERM_1]`), also written in
-  capitals or with ue for ü, in this tab only. This is the way to deal with the names there is no
-  model to recognise.
+  capitals or with ue for ü, in this tab only.
+
+### How names are suggested
+
+There is no language model. A word is suggested as a name because of what stands around it, as
+in the rule-based de-identification tools used on medical records (MIT's deid, DEDUCE):
+
+- after a title: Herr, Frau, Monsieur, Madame, M., Mme, Signora, Sig., Dott., Mr, Mrs, Dr, and
+  after geb., née, nata;
+- after a greeting at the start of a line, when the line ends after the name: "Liebe Anna,",
+  "Ciao Marco!", "Dear Sabine,";
+- on the line after a closing: "Freundliche Grüsse", "Cordialement", "Cordiali saluti", "Best
+  regards";
+- after a label: "Von:", "An:", "Name:", "Nom:", "Cognome:", "From:", "c/o", and before an
+  address in angle brackets: "Anna Keller <anna.keller@example.com>";
+- a common first name followed by a capitalised word ("Luca Bernasconi"), a capitalised word
+  followed by a common surname ("Ilvy Meier"), and the name an e-mail address spells
+  ("ursina.caduff@" and "Ursina Caduff");
+- for a company, the words before its legal form: AG, SA, Sàrl, Sagl, GmbH, Srl, Ltd, Inc.
+
+German writes every noun with a capital, so after Herr or Frau one word is taken unless the words
+before it are first names or the name clearly ends: "Herrn Müller Unterlagen schicken" suggests
+Müller. A surname alone is never suggested from the list, because many are also nouns (Keller,
+Fischer, Koch). "Frau Keller" and "Anna Keller" in the same message are one suggestion, and
+accepting it gives both the same placeholder; so do "Brunner Logistik AG" and "die Brunner
+Logistik".
 - **Something it should leave**: in Auto-redact the panel lists the placeholders in the message;
   **Put back** returns the value and lets it through in this tab, as "Allow once" does. In Warn
   and Block mode, "Allow once" does the same before anything is replaced. When an administrator
@@ -145,9 +173,10 @@ encrypted, because it never touches the disk and a key would have to sit in the 
 
 This is pseudonymization, not anonymization.
 
-- **A name that is not in your list is not found.** There is no language model to recognise
-  "Anna Meier" as a person. In the test set below, 466 names of people who are not in the list
-  were all left in the text. Select one and right-click to have it replaced.
+- **A name that is not in your list is not replaced until you accept it.** It is suggested when
+  the rules above see it; a name with nothing around it ("das Paket für Ilvy Tschudin") is not.
+  In the test set below, with names that neither the first-name nor the surname list has, 31% of
+  them were suggested. Select a name it missed and right-click to have it replaced.
 - **The words around a placeholder can still say who it is**: "the CEO of [CUSTOMER_1] in
   Lugano" names one person.
 - **A value written in an unusual way is missed**: an IBAN broken over two lines, an e-mail
@@ -183,7 +212,21 @@ be replaced is marked in each text, and the replacements are compared with the m
 | SECRET (keys) | 120 | 120 | 100.0% | 120 | 100.0% | 100.0% |
 | ADDRESS | 320 | 320 | 100.0% | 320 | 100.0% | 100.0% |
 | TERM (names in the list) | 734 | 734 | 100.0% | 734 | 100.0% | 100.0% |
-| NAME (people not in the list) | 466 | 0 | 0.0% | 0 | – | – |
+| NAME (people not in the list) | 506 | 0 | 0.0% | 0 | – | – |
+
+NAME is 0% because a name nobody listed is never replaced on its own: it is suggested, and you
+accept it. How many of the 506 were suggested, and how many of the places suggested were names:
+
+| Names in the documents | Suggested | Places suggested that were names |
+|---|---:|---:|
+| As written (common Swiss first names and surnames) | 506 of 506 | 100% |
+| First names swapped for ones not in the list | 506 of 506 | 100% |
+| First names and surnames swapped for ones in neither list | 156 of 506 (31%) | 100% |
+
+The last row is the fair one for a name the lists do not have: only a title, a greeting, a
+signature, a label or an e-mail address finds it. The 100% precision is on these templates, where
+the capitalised words before a surname are names; in real German text a noun before a surname
+("Bäckerei Meier") is suggested too, and you say Not a name.
 
 Read this for what it is. The generators and the detectors were written by the same person, so
 the documents contain the formats the detectors know. 100% here means the listed ways of writing

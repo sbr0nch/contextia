@@ -1,4 +1,4 @@
-import type { Finding } from '@sbr0nch/contextia-engine'
+import type { Finding, NameHint } from '@sbr0nch/contextia-engine'
 import type { Composer } from './composer.js'
 import type { Mode } from './storage.js'
 import type { FileDialog } from './file-guard.js'
@@ -17,6 +17,10 @@ export interface UIHandlers {
   onAllowPattern: (finding: Finding) => void
   /** Put one placeholder's value back into the message (an allow: hidden when allows are off). */
   onPutBack?: (placeholder: string) => void
+  /** Replace suggested names: they become names of this tab and are replaced in the message. */
+  onAcceptNames?: (hints: NameHint[]) => void
+  /** A suggested name is not a name: not suggested again in this tab. */
+  onNotAName?: (hint: NameHint) => void
   /** False when an administrator's policy takes the allow buttons away. */
   canAllow?: () => boolean
 }
@@ -111,6 +115,11 @@ const STYLE = `
 .cx-sub { padding: 7px 12px; border-top: 1px solid ${RULE}; background: #F7F7F4; font: 700 10px/1.2 ${MONO}; letter-spacing: .06em; text-transform: uppercase; color: ${INK3}; }
 .cx-hint { padding: 8px 12px; border-top: 1px solid ${RULE}; color: ${INK3}; font-size: 11px; }
 
+/* Names the rules suggest, not replaced yet: a dashed line under them, no fill. */
+.cx-hl.cx-maybe { background: transparent; border-bottom: 2px dashed ${INK3}; }
+.cx-row .cx-go { border: 1px solid ${INK}; }
+.cx-also { color:${INK3}; font-size: 11px; margin-top: 3px; }
+
 /* What was found, marked like a highlighter pen. Translucent, because this layer sits on
    top of the page's own text and must not hide it. Critical gets a vermilion rule under it. */
 .cx-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 2147483645; }
@@ -192,6 +201,8 @@ export interface Extra {
   preview?: string
   /** Placeholders already in the message, each of which can be put back. */
   replaced?: Replaced[]
+  /** Names the rules suggest, not replaced until the person says so. */
+  names?: NameHint[]
 }
 
 export class Hud {
@@ -420,20 +431,30 @@ export class Hud {
    */
   setState(findings: Finding[], composer: Composer | null, mode: Mode, truncated = false, extra: Extra = {}): void {
     const has = findings.length > 0
+    const names = extra.names?.length ?? 0
     const blocked = mode === 'block' && (has || truncated)
-    this.indicator.classList.toggle('cx-alert', (has || truncated) && !blocked)
+    this.indicator.classList.toggle('cx-alert', (has || truncated || names > 0) && !blocked)
     this.indicator.classList.toggle('cx-blocked', blocked)
     this.label.textContent = blocked ? 'Blocked' : truncated && !has ? 'Too long to check' : 'Contextia'
-    this.countEl.textContent = has ? String(findings.length) : truncated ? '?' : ''
+    // the count is what the panel asks about; a suggested name never blocks a send, so Blocked counts secrets only
+    const shown = blocked ? findings.length : findings.length + names
+    this.countEl.textContent = shown ? String(shown) : truncated ? '?' : ''
+    const secrets = `${findings.length} secret${findings.length === 1 ? '' : 's'}`
+    const maybe = `${names} possible name${names === 1 ? '' : 's'}`
+    // the visible text ("Contextia 4", "Blocked 2") starts the name, as a screen reader user hears it
     this.indicator.setAttribute(
       'aria-label',
       blocked
-        ? `Contextia: send blocked, ${findings.length} secret${findings.length === 1 ? '' : 's'} to resolve`
-        : has
-          ? `Contextia: ${findings.length} secret${findings.length === 1 ? '' : 's'} detected`
-          : truncated
-            ? 'Contextia: this message is too long to check'
-            : 'Contextia: no secrets detected',
+        ? `Contextia: send blocked, ${secrets} to resolve${names ? `, ${maybe}` : ''}`
+        : has && names
+          ? `Contextia: ${shown} to check, ${secrets} and ${maybe}`
+          : has
+            ? `Contextia: ${secrets} detected`
+            : truncated
+              ? 'Contextia: this message is too long to check'
+              : names
+                ? `Contextia: ${maybe}, no secrets detected`
+                : 'Contextia: no secrets detected',
     )
     this.indicator.title = truncated
       ? 'This message is longer than Contextia can scan. The end of it was not checked for secrets.'
@@ -441,7 +462,7 @@ export class Hud {
     this.lastFindings = findings
     this.lastExtra = extra
     this.renderPopover(findings, extra)
-    this.drawHighlights(findings, composer)
+    this.drawHighlights(findings, composer, extra.names ?? [])
     if (!has && !truncated) {
       this.hideTip()
       this.hideBanner()
@@ -543,6 +564,7 @@ export class Hud {
       }
       this.popover.append(box)
     }
+    this.renderNames(extra.names ?? [])
     const replaced = extra.replaced ?? []
     if (replaced.length > 0) {
       const head = el('div', 'cx-sub', replaced.length === 1 ? '1 placeholder in this message' : `${replaced.length} placeholders in this message`)
@@ -567,10 +589,55 @@ export class Hud {
     this.popover.append(el('div', 'cx-hint', 'Missed a name? Select it, right-click, then “Contextia: replace with a placeholder”.'))
   }
 
-  private drawHighlights(findings: Finding[], composer: Composer | null): void {
+  /**
+   * Names the rules suggest. Shown in full: the person has to read them to say whether they are
+   * names, and they are in the message on screen anyway. Nothing is replaced until a button says so.
+   */
+  private renderNames(names: NameHint[]): void {
+    if (names.length === 0) return
+    this.popover.append(el('div', 'cx-sub', names.length === 1 ? '1 possible name, not replaced' : `${names.length} possible names, not replaced`))
+    for (const h of names) {
+      const row = el('div', 'cx-row')
+      const top = el('div', 'cx-row-top')
+      const lbl = el('div', 'cx-row-label')
+      lbl.append(el('span', 'cx-name', h.term))
+      const go = el('button', 'cx-mini', 'Replace') as HTMLButtonElement
+      go.setAttribute('aria-label', `Replace ${h.term}`)
+      go.addEventListener('click', () => this.handlers.onAcceptNames?.([h]))
+      top.append(lbl, go)
+      const no = el('button', 'cx-ghost', 'Not a name') as HTMLButtonElement
+      no.setAttribute('aria-label', `Not a name: ${h.term}`)
+      no.addEventListener('click', () => this.handlers.onNotAName?.(h))
+      const act = el('div', 'cx-row-act')
+      act.append(no)
+      const kind = h.category === 'COMPANY' ? 'Company' : 'Person'
+      row.append(top, el('div', 'cx-also', h.variants.length ? `${kind}, also written ${h.variants.map((v) => `“${v}”`).join(', ')}` : kind), act)
+      this.popover.append(row)
+    }
+    if (names.length > 1) {
+      const row = el('div', 'cx-row')
+      const all = el('button', 'cx-go', `Replace all ${names.length} names`) as HTMLButtonElement
+      all.addEventListener('click', () => this.handlers.onAcceptNames?.(names))
+      row.append(all)
+      this.popover.append(row)
+    }
+  }
+
+  private drawHighlights(findings: Finding[], composer: Composer | null, names: NameHint[] = []): void {
     this.overlay.replaceChildren()
     this.scheduleTipHide() // a redraw shouldn't leave a stale tooltip pinned
     if (!composer || composer.isTextarea) return
+    for (const h of names) {
+      for (const sp of h.spans) {
+        const range = rangeForOffsets(composer.el, composer.getText(), sp.start, sp.end)
+        if (!range) continue
+        for (const rect of range.getClientRects()) {
+          const hl = el('div', 'cx-hl cx-maybe')
+          place(hl, rect.left, rect.top, rect.width, rect.height)
+          this.overlay.appendChild(hl)
+        }
+      }
+    }
     for (const f of findings) {
       const range = rangeForOffsets(composer.el, composer.getText(), f.start, f.end)
       if (!range) continue

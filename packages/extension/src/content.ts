@@ -1,4 +1,14 @@
-import { compileDictionary, type CompiledDictionary, type Config, type DictionaryEntry, type Finding } from '@sbr0nch/contextia-engine'
+import {
+  compileDictionary,
+  hintEntries,
+  linkNames,
+  nameHints,
+  type CompiledDictionary,
+  type Config,
+  type DictionaryEntry,
+  type Finding,
+  type NameHint,
+} from '@sbr0nch/contextia-engine'
 import { findSecrets, redactable, type Extras } from './scan.js'
 import {
   forgetPlaceholders,
@@ -32,6 +42,7 @@ import {
   appendLog,
   bumpStats,
   logEntryFor,
+  personalDataOn,
   type LogAction,
   type LogEntry,
   type Policy,
@@ -50,6 +61,9 @@ const sessionAllow = new Set<string>() // allow-once values, this tab only
 // Names the person marked in this tab (right-click, "replace with a placeholder"). Memory only.
 const tabTerms: DictionaryEntry[] = []
 let termsVersion = 0
+// Names suggested in this tab that the person said are not names (NameHint.key). Memory only.
+const notNames = new Set<string>()
+let hints: NameHint[] = []
 let card: ValuesCard | null = null
 const logged = new Set<string>() // de-dupes the "flagged" log/stat per secret
 
@@ -76,6 +90,11 @@ async function init(): Promise<void> {
     },
     onAllowPattern: (f) => void allowPattern(f),
     onPutBack: (p) => putBack(p),
+    onAcceptNames: (hs) => acceptNames(hs),
+    onNotAName: (h) => {
+      notNames.add(h.key)
+      scan()
+    },
   })
   if (settings.mode !== 'off') {
     hud.mount()
@@ -159,7 +178,7 @@ let compiled: { from: Settings['dictionary']; terms: number; dict: CompiledDicti
 function extras(): Extras {
   if (settings.dictionary.length + tabTerms.length === 0) compiled = null
   else if (compiled?.from !== settings.dictionary || compiled.terms !== termsVersion) {
-    compiled = { from: settings.dictionary, terms: termsVersion, dict: compileDictionary([...settings.dictionary, ...tabTerms]) }
+    compiled = { from: settings.dictionary, terms: termsVersion, dict: compileDictionary([...settings.dictionary, ...linkNames(tabTerms)]) }
   }
   return {
     ...(compiled ? { dictionary: compiled.dict } : {}),
@@ -170,6 +189,7 @@ function extras(): Extras {
 function scan(from?: EventTarget | null): void {
   if (settings.mode === 'off') {
     findings = []
+    hints = []
     scanTruncated = false
     return
   }
@@ -177,6 +197,7 @@ function scan(from?: EventTarget | null): void {
   const text = composer?.getText() ?? ''
   if (!text) scanTruncated = false
   findings = text ? scanText(text) : []
+  hints = text ? namesIn(text) : []
   hud.setState(findings, composer, settings.mode, scanTruncated, extraFor(text))
   updateSendButton()
   if (findings.length) {
@@ -187,10 +208,46 @@ function scan(from?: EventTarget | null): void {
 }
 
 /**
+ * Names the rules suggest (the engine's nameHints), when personal data is looked for: not the
+ * ones already replaced or found, not the ones the person said are not names, and not a name the
+ * person put back (allowed in this tab). Never replaced until the person accepts one.
+ */
+function namesIn(text: string): NameHint[] {
+  if (!personalDataOn(settings.enabledDetectors)) return []
+  return nameHints(text, { covered: findings, ignore: notNames })
+    .map((h) => ({ ...h, spans: h.spans.filter((sp) => !sessionAllow.has(text.slice(sp.start, sp.end))) }))
+    .filter((h) => h.spans.length > 0)
+}
+
+/**
+ * Replace suggested names the person accepted: they become names of this tab, like a name marked
+ * with the right-click menu, and the places they are written are replaced in the message now.
+ */
+function acceptNames(accepted: readonly NameHint[]): void {
+  if (!composer || accepted.length === 0) return
+  for (const h of accepted) {
+    for (const e of hintEntries(h, ADDED_LABEL[h.category])) {
+      if (!tabTerms.some((t) => t.term === e.term && t.category === e.category)) tabTerms.push(e)
+    }
+  }
+  termsVersion++
+  const text = composer.getText()
+  const keys = new Set(accepted.map((h) => h.key))
+  const names = scanText(text).filter((f) => f.type === 'dictionary' && f.entity !== undefined && keys.has(f.entity))
+  if (names.length > 0) {
+    composer.setText(replaceFound(text, names, settings.pseudonyms))
+    void bumpStats({ redacted: names.length })
+    void appendLog(names.map((f) => entry(f, 'redacted')))
+    for (const f of names) report(f, 'redact')
+  }
+  setTimeout(scan, 0)
+}
+
+/**
  * What the panel shows besides the findings: the message as the AI would get it after "Redact all"
  * (when there is something to redact and the person decides), and the placeholders already in it.
  */
-function extraFor(text: string): { preview?: string; replaced: Array<{ placeholder: string; label: string; masked: string }> } {
+function extraFor(text: string): { preview?: string; replaced: Array<{ placeholder: string; label: string; masked: string }>; names: NameHint[] } {
   const values = findings.filter(redactable)
   const seen = new Set<string>()
   const replaced = []
@@ -199,8 +256,8 @@ function extraFor(text: string): { preview?: string; replaced: Array<{ placehold
     seen.add(placeholder)
     replaced.push({ placeholder, label: kindOf(placeholder)?.label ?? 'Value', masked: mask(valueOf(placeholder)!) })
   }
-  if (values.length === 0 || settings.mode === 'auto-redact') return { replaced }
-  return { preview: withSignature(previewFound(text, values, settings.pseudonyms), values.length), replaced }
+  if (values.length === 0 || settings.mode === 'auto-redact') return { replaced, names: hints }
+  return { preview: withSignature(previewFound(text, values, settings.pseudonyms), values.length), replaced, names: hints }
 }
 
 // True when the last scan hit the engine's input cap, so part of the composer
@@ -408,6 +465,7 @@ function onMessage(msg: unknown, _sender: unknown, reply: (r: unknown) => void):
     case 'cx-forget':
       forgetPlaceholders()
       tabTerms.length = 0
+      notNames.clear()
       termsVersion++
       card?.hide()
       scan()

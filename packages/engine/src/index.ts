@@ -17,6 +17,7 @@ export {
   dictionaryFindings,
   parseDictionaryCsv,
   cleanCategory,
+  termKey,
   FUZZY_LIMIT,
   MAX_ENTRIES,
 } from './dictionary.js'
@@ -25,3 +26,5 @@ export { Pseudonymizer, categoryOf, identityOf, isPersonalCategory, pseudonymSpa
 export type { PseudonymSpan, Replacement } from './pseudonymize.js'
 export { classify, CONFIDENTIAL_TERMS, CONFIDENTIAL_THRESHOLD } from './classify.js'
 export type { ConfidentialTerm, Classification } from './classify.js'
+export { nameHints, hintEntries, linkNames, nameCategory, HINT_LIMIT } from './names.js'
+export type { NameHint, NameHintOptions, HintReason } from './names.js'

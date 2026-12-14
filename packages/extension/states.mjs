@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchWithExtension } from './browser.mjs'
+import { detectors, PERSONAL_DATA } from '@sbr0nch/contextia-engine'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const DIST = resolve(here, 'dist')
@@ -186,6 +187,25 @@ try {
     await capture(`chat-too-long-${w}`, pg, { expect: /New chat/ })
     await pg.close()
   }
+
+  // names the rules suggest, with the "Personal data" switch on
+  await set({ mode: 'warn', enabledDetectors: [...detectors.filter((d) => d.defaultEnabled).map((d) => d.id), ...PERSONAL_DATA] })
+  for (const [w, h] of [[390, 700], [1280, 720]]) {
+    const p = await ctx.newPage()
+    p.__errors = []
+    p.on('pageerror', (e) => p.__errors.push(e.message))
+    await p.setViewportSize({ width: w, height: h })
+    await p.route('**/*', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="en"><head><title>chat</title><meta name="viewport" content="width=device-width"></head><body style="margin:0;font:15px system-ui;background:#fff;color:#111"><main style="max-width:640px;margin:40px auto;padding:0 16px"><h1>New chat</h1><textarea aria-label="Message" style="width:100%;height:90px"></textarea></main></body></html>' }))
+    await p.goto('https://claude.ai/', { waitUntil: 'domcontentloaded' })
+    await p.waitForTimeout(500)
+    await p.focus('textarea')
+    await p.keyboard.insertText('Grüezi Frau Keller, die Brunner Logistik AG zahlt auf anna.keller@example.com. Freundliche Grüsse Anna Keller')
+    await p.waitForTimeout(500)
+    await p.locator('.cx-indicator').first().click()
+    await capture(`chat-names-panel-open-${w}`, p, { expect: /New chat/ })
+    await p.close()
+  }
+  await set({ mode: 'block' })
 
   // attaching a file in the chat page: the dialog, and the notes that stand in for it
   const ENV = Buffer.from(`AWS_ACCESS_KEY_ID=${AWS}\nGITHUB_TOKEN=${GH}\nDATABASE_URL=postgres://app:${'S3cr3t' + 'Passw0rd'}@db.internal:5432/app\n`)

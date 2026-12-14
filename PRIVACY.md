@@ -57,6 +57,12 @@ tab, so the same value gets the same placeholder and you can see it again in
 the answer. It is never written to disk and never sent, and it is gone when the
 tab is closed or reloaded. "Forget them now" in the popup clears it sooner.
 
+With personal data on, the extension also suggests words in your message that
+look like names (after Herr, Frau, Monsieur or Signora, in a greeting or a
+signature). It finds them with rules in your browser; nothing is sent to find
+them. The names you accept, and the ones you mark "Not a name", are kept in the
+same tab's memory, and go with it.
+
 ## What Contextia stores
 
 Contextia stores a small amount of data **locally on your device only**, using the

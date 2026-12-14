@@ -235,8 +235,9 @@ there (`[EMAIL_1]`, `[IBAN_2]`, `[CUSTOMER_1]` from your own CSV list of custome
 the same placeholder for the same value while the tab is open, so the AI can still tell people
 apart. Pointing at a placeholder in the answer shows its value, and Ctrl+C copies the answer with
 the values back, on your computer only. It can also flag a text that says it is confidential
-("Streng vertraulich", "Riservato"). This is pseudonymization, not anonymization: a name that is
-not in your list stays in the text unless you select it and right-click.
+("Streng vertraulich", "Riservato"). Names it sees after Herr, Frau, Signora or Monsieur, in a
+greeting, a signature or an e-mail header are suggested, and replaced when you accept them. This
+is pseudonymization, not anonymization: a name nobody listed or accepted stays in the text.
 [docs/PSEUDONYMIZATION.md](docs/PSEUDONYMIZATION.md) has what it does, what it does not, and the
 results on a made-up test set in German, Italian and English.
 

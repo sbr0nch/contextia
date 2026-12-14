@@ -18,6 +18,7 @@
 
 import { existsSync, mkdtempSync, writeFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { resolve, dirname, join } from 'node:path'
+import { PERSONAL_DATA } from '@sbr0nch/contextia-engine'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { launchWithExtension } from './browser.mjs'
@@ -1062,6 +1063,46 @@ async function restoreCases(ctx, sw) {
   const after = await copyAnswer(pg)
   check(after.plain === '', 'phase 2: Forget them now: nothing left to put back', after.plain)
   await popup.close()
+  await pg.close()
+
+  // names the rules suggest: shown, replaced only when the person says so
+  // the "Personal data" switch: every personal-data detector on
+  pg = await open({ mode: 'auto-redact', enabledDetectors: [...PERSONAL_DATA] }, EDIT)
+  await pg.keyboard.insertText('Grüezi Frau Keller, die Brunner Logistik AG zahlt. Herr Muster ruft an. Freundliche Grüsse Anna Keller')
+  await pg.waitForTimeout(800)
+  const untouched = await text(pg)
+  const badge = await pg.evaluate(() => document.getElementById('contextia-hud').shadowRoot.querySelector('.cx-indicator').getAttribute('aria-label'))
+  await openPanel(pg)
+  await pg.waitForTimeout(150)
+  const offered = (await inHud(pg, '.cx-row .cx-name')).join(' | ')
+  const dashed = await pg.evaluate(() => document.getElementById('contextia-hud').shadowRoot.querySelectorAll('.cx-maybe').length)
+  check(
+    untouched.includes('Frau Keller') && badge === 'Contextia: 3 possible names, no secrets detected' && offered === 'Anna Keller | Brunner Logistik AG | Muster' && dashed >= 4,
+    'names: suggested in the panel and underlined, nothing replaced on its own',
+    `${badge} / ${offered} / ${dashed}`,
+  )
+  await clickHud(pg, 'Not a name', 'Muster')
+  await pg.waitForTimeout(500)
+  const left = (await inHud(pg, '.cx-row .cx-name')).join(' | ')
+  await clickHud(pg, 'Replace all 2 names')
+  await pg.waitForTimeout(800)
+  const named = await text(pg)
+  check(
+    left === 'Anna Keller | Brunner Logistik AG' && named === 'Grüezi Frau [PERSON_1], die [COMPANY_1] zahlt. Herr Muster ruft an. Freundliche Grüsse [PERSON_1]',
+    'names: Not a name drops one, Replace all gives one placeholder per person',
+    `${left} / ${named}`,
+  )
+  await pg.keyboard.insertText(' Kopie an Anna Keller.')
+  await pg.waitForTimeout(800)
+  check((await text(pg)).endsWith('Kopie an [PERSON_1].'), 'names: an accepted name stays replaced in the rest of the tab', await text(pg))
+  await pg.close()
+
+  // personal data off: no names suggested
+  pg = await open({ mode: 'warn' }, EDIT)
+  await pg.keyboard.insertText('Grüezi Frau Keller')
+  await pg.waitForTimeout(700)
+  const quiet = await pg.evaluate(() => document.getElementById('contextia-hud').shadowRoot.querySelector('.cx-indicator').getAttribute('aria-label'))
+  check(quiet === 'Contextia: no secrets detected', 'names: not suggested when personal data is off', quiet)
   await pg.close()
 
   // turned off: the copy is the browser's own

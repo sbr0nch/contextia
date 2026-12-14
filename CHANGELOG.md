@@ -25,6 +25,13 @@
   placeholders already in it with a Put back button, and a name it missed can be selected and
   replaced with a right-click ("Contextia: replace with a placeholder", in that tab). The new
   `contextMenus` permission carries no install warning.
+- Engine: `nameHints` suggests names by rules, without a language model: after a title (Herr,
+  Frau, Monsieur, Signora, Mr), after a greeting, under a closing, after a header label, a common
+  first name or surname next to a capitalised word, the name an e-mail address spells, and the
+  words before a legal form (AG, SA, Sagl, GmbH). `hintEntries` and `linkNames` give the ways one
+  name is written ("Frau Keller", "Anna Keller") one placeholder. Nothing is replaced on its own.
+- Extension: with Personal data on, the panel lists possible names, underlined in the message,
+  with Replace, Replace all and Not a name.
 - Extension: the values come back on this computer only. Pointing at a placeholder in the answer
   shows its value on a card the page's scripts cannot read, Ctrl+C copies the text with the values,
   and the toolbar popup lists the tab's placeholders and restores a pasted answer. The page itself

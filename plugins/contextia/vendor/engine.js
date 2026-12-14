@@ -4397,6 +4397,7 @@ function tokenize(text) {
   }
   return out;
 }
+var termKey = (term) => tokenize(term).map((t) => t.folded).join(" ");
 function budgetFor(length) {
   return length >= 11 ? 2 : length >= 6 ? 1 : 0;
 }
@@ -4407,7 +4408,8 @@ function compileDictionary(entries, opts = {}) {
   for (const entry of entries) {
     const words2 = tokenize(entry.term).map((t) => t.folded);
     if (words2.length === 0) continue;
-    const key = words2.join(" ");
+    const entity = entry.entity === void 0 ? [] : tokenize(entry.entity).map((t) => t.folded);
+    const key = (entity.length > 0 ? entity : words2).join(" ");
     const first = entry.term.trim()[0];
     const c = {
       entry,
@@ -4819,10 +4821,591 @@ function classify(text, own = [], opts = {}) {
   const score = Math.min(100, terms.reduce((sum, t) => sum + t.points, 0));
   return { score, terms };
 }
+
+// packages/engine/src/names.ts
+var HINT_LIMIT = 2e5;
+var WORD6 = /[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu;
+var FIRST_NAMES = new Set(
+  `
+  aaron adam adrian adriana agnes alain alba albert alberto alessandra alessandro alessia alex alexander alexandra alexandre alfred alice alina
+  amanda amelie amy ana andre andrea andreas andri andrew angela angelo anja ann anna anne annina antoine anton antonio armin arno aurelie aurora
+  barbara beat beatrice ben benjamin bernadette bernard bernhard bettina bianca brian brigitte bruno camille carla carlo carmen carol caroline
+  carolina catherine cecile celine chantal charlotte chiara chloe chris christa christian christina christine christoph christophe claudia claudio
+  colin conradin corina corinne cornelia cristina damian dan daniel daniela daniele dario dave david davide debora deborah delphine denise dennis
+  diana didier diego dominik dominique doris edith eduard edward elena elias elisa elisabeth elizabeth ella emanuel emanuele emil emilie emily
+  emma enrico eric erich erika erwin esther eva fabian fabienne fabio fabrizio federica federico felix filippo flavia flavio florian flurin franca
+  francesca francesco franco francois francoise frank franziska fred frederic fritz gabriel gabriela gabriele gabriella georg george gerard gerhard
+  gian giacomo gianluca gianni gilles giorgio giovanna giovanni giulia giulio giuseppe gregor guido guillaume hanna hannah hans hanspeter harry
+  heidi heinz helen helena helene henri henry hugo ilaria irene iris isabel isabella isabelle ivan ivo jacqueline jacques jakob james jan jana
+  janine jasmin jason jean jean-claude jean-francois jean-luc jean-marc jean-paul jean-pierre jennifer jeremy jerome jessica joachim joel johann
+  johanna johannes john jonas jonathan jose josef joseph josephine judith julia julian julie julien jurg juerg karin karl kaspar katharina kathrin
+  katja kevin kim klaus kurt ladina lara larissa laura laurence laurent lea leandro lena leo leon leonardo lia lidia lina linda lionel lisa livia
+  livio lorenz lorenzo louis luana luc luca lucas lucia lucie luigi luis luisa lukas manon manuel manuela marc marcel marcello marco margrit
+  margrith maria marianne marie marie-claire marina mario marion marisa markus marlies marta martha martin martina mary massimo mathias mathieu
+  matteo matthew matthias mattia maurice mauro max maxime melanie mia michael michel michela michele michelle mike mirco mirjam monica monika
+  monique moritz nadia nadine natalie nathalie nicola nicolas nicole niklaus nils nina noah noemi nora olga oliver olivia olivier otto pamela
+  paola paolo pascal pascale patricia patrick paul paula peter petra philipp philippe pia pierre pietro priska rachel rafael raffaele rahel
+  ramona raphael regina regula reto riccardo richard rita robert roberta roberto rocco roger roland rolf roman romano ronald rosa rosmarie ruedi
+  ruth sabina sabine sabrina samuel sandra sandro sara sarah sebastian sebastien selina seraina sergio severin silvan silvia silvio simon simona
+  simone sofia sonja sophie stefan stefania stefanie stefano steffi stephan stephane stephanie steven susanne sven sylvia sylvie tamara tanja
+  theo theresa thierry thomas tim timo tobias tom tommaso ueli urs ursina ursula valentin valentina valeria valerie vanessa vera verena victor
+  vincent vincenzo viola walter werner william yann yannick yves yvonne zoe
+  `.split(/\s+/).filter(Boolean)
+);
+var SURNAMES = new Set(
+  `
+  ackermann aebi aeschlimann amrein amstutz arnold bachmann bader baer b\xE4r baumann baumgartner beck berger bernasconi betschart bianchi bieri
+  bischof blaser blum bolliger bonvin borer bosshard brand brunner bucher buehler b\xFChler burkhalter burri buser caduff camenzind cattaneo
+  christen clerc colombo conti crettenand dubois egger egli eichenberger fankhauser favre fehr felber ferrari fischer fontana forster frei
+  frey fuchs furrer gasser gerber giger gisler graf gross gut haas hafner haller hartmann hauser hess hofer hofmann hofstetter huber hug
+  imhof isler jaeggi j\xE4ggi jenni jost kaelin k\xE4lin kaufmann keller kessler kern kohler koller kuhn kunz kuster lang lehmann leu lienhard locher
+  l\xFCthi luethi maurer meier meyer moser mueller m\xFCller marti martin mathys merz monnier morel moretti niederberger notter nussbaumer oberholzer
+  peter pfister pl\xFCss pluess portmann rey ricci riva rochat rossi roth r\xFCegg ruegg rutishauser sager sauter schaer sch\xE4r schaller scherrer
+  schmid schmidt schneider schnyder schwarz schweizer sigrist sommer spycher stalder stauffer steiner stocker strebel studer stucki suter
+  tanner thalmann thommen tobler trachsel urech vogel vogt wagner walser weber wenger widmer wirth wirz wolf wyss zahnd ziegler zimmermann zollinger
+  zuber z\xFCrcher zurcher
+  bernard blanc bonnet chevalier david dupont durand fournier garnier girard guerin lambert laurent leroy martin mercier michel moreau perrin
+  petit robert roux simon thomas vincent baud berthoud bovet chappuis cuche gay jaquet matthey pittet ruchet
+  barbieri bruno colombo costa de-luca esposito fumagalli galli gallo greco lombardi mancini marino pellegrini rinaldi romano russo santoro
+  sartori villa caroni crivelli guidotti lepori pedrazzini quadri soldati
+  `.split(/\s+/).filter(Boolean).map(fold)
+);
+var NOT_NAMES = new Set(
+  `
+  im ins vom beim zum zur ich du er sie es wir ihr man mein meine dein deine sein seine unser unsere euer ihre ihr ihnen ihm uns mich dich sich
+  der die das dem den des ein eine einer eines einem einen dies diese dieser dieses jener jene und oder aber auch noch nur bei mit von vom zu zum zur
+  f\xFCr fuer an am auf aus nach vor \xFCber ueber unter ohne um wie was wer wo wann warum ja nein bitte danke hallo hoi sali gruezi gr\xFCezi liebe lieber
+  liebes sehr geehrte geehrter geehrtes werte werter geschaetzte gesch\xE4tzte
+  je tu il elle nous vous ils elles on mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs le la les un une des du au aux ce cet cette ces
+  et ou mais donc car ni que qui quoi dont avec pour par sur sous dans chez sans bonjour bonsoir salut merci cher chere chers cheres madame monsieur
+  mademoiselle messieurs mesdames
+  io tu lui lei noi voi loro mio mia miei mie tuo tua suo sua nostro nostra vostro vostra il lo gli una uno dei degli delle della dello del al alla
+  ai agli alle e o ma che chi cui con per tra fra su da di in buongiorno buonasera ciao salve grazie caro cara cari care gentile gentili egregio
+  egregia spettabile signor signora signore signori signorina
+  i you he she it we they me my your his her its our their the a an and or but if so to of in on at by for from with as is this that these those
+  dear hello hi hey thanks thank regards best sir madam miss mister
+  herr herrn frau fr\xE4ulein fraeulein dr doktor prof professor docteur dottor dottore dottoressa hr fr mme mlle sig sigg dott avv ing arch mr mrs ms mx geb n\xE9e nata attn
+  team teams alle allerseits zusammen kollegen kolleginnen kollege kollegin damen herren leute
+  tous toutes collegues coll\xE8gues equipe \xE9quipe tutti tutte colleghi colleghe ragazzi squadra
+  all everyone everybody folks guys there colleagues
+  kunde kundin kunden client cliente clienti clients customer customers firma ditta societa societ\xE0 societe soci\xE9t\xE9 entreprise company
+  montag dienstag mittwoch donnerstag freitag samstag sonntag lundi mardi mercredi jeudi vendredi samedi dimanche
+  lunedi luned\xEC martedi marted\xEC mercoledi mercoled\xEC giovedi gioved\xEC venerdi venerd\xEC sabato domenica
+  monday tuesday wednesday thursday friday saturday sunday
+  januar februar maerz m\xE4rz april mai juni juli august september oktober november dezember
+  janvier fevrier f\xE9vrier mars avril juin juillet aout ao\xFBt septembre octobre novembre decembre d\xE9cembre
+  gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre dicembre
+  january february march may june july october december
+  pr\xE4sident praesident pr\xE4sidentin direktor direktorin leiter leiterin gesch\xE4ftsf\xFChrer gesch\xE4ftsf\xFChrerin inhaber inhaberin mitarbeiter
+  mitarbeiterin sachbearbeiter sachbearbeiterin berater beraterin assistent assistentin pfarrer bundesrat bundesr\xE4tin gemeinderat stadtpr\xE4sident
+  pr\xE9sident pr\xE9sidente directeur directrice responsable g\xE9rant g\xE9rante presidente direttore direttrice responsabile titolare sindaco
+  president director manager head chairman minister hiring valued members member friends friend kunden eltern mitglieder
+  gruesse gr\xFCsse gr\xFC\xDFe gruss gru\xDF saluti salutations sc
+  bescheid unterlagen dokumente vertrag rechnung brief mail e-mail email termin dank info informationen antwort auskunft offerte angebot
+  gemeinde stadt kanton bund amt beh\xF6rde behoerde
+  ag sa gmbh
+  `.split(/\s+/).filter(Boolean).map(fold)
+);
+var PLACES = new Set(
+  "welt world monde mondo z\xFCrich zurich bern basel genf geneve gen\xE8ve lausanne luzern lugano schweiz suisse svizzera switzerland".split(" ").map(fold)
+);
+var NOUN_ENDING = /^.{3,}(?:ung|ungen|heit|heiten|keit|keiten|schaft|schaften|tion|tionen|taet|taeten|ismus|lagen|chen)$|^.{4,}(?:nis|nisse)$/;
+var PARTICLE2 = /* @__PURE__ */ new Set(["von", "van", "vom", "zu", "zur", "de", "du", "des", "di", "da", "dal", "dalla", "del", "della", "ten", "ter", "af", "le", "la", "der", "den", "dem", "los", "las"]);
+var PARTICLE_START = /* @__PURE__ */ new Set(["von", "van", "vom", "zu", "zur", "de", "du", "des", "di", "da", "dal", "dalla", "del", "della", "ten", "ter", "af"]);
+var TITLE = new RegExp(
+  "(?<![\\p{L}\\p{N}.])(?:" + [
+    "Herrn?",
+    "Frau",
+    "Hr\\.",
+    "Fr\\.",
+    "Dr\\.?",
+    "Prof\\.?",
+    "[Mm]onsieur",
+    "[Mm]adame",
+    "[Mm]ademoiselle",
+    "M\\.",
+    "Mme\\.?",
+    "Mlle\\.?",
+    "[Dd]octeur",
+    "[Ss]ignor(?:a|ina|e)?",
+    "Sig\\.(?:ra|na)?",
+    "Sigg\\.",
+    "[Dd]ott(?:\\.|or|ore|oressa)(?:ssa)?",
+    "Avv\\.(?:to)?",
+    "Ing\\.",
+    "Arch\\.",
+    "Mr\\.?",
+    "Mrs\\.?",
+    "Ms\\.?",
+    "Miss",
+    "Mx\\.?",
+    // born as: "Anna Keller, geb. Huber", "née Dubois", "nata Rossi"
+    "geb\\.",
+    "[Nn]\xE9e",
+    "[Nn]ata"
+  ].join("|") + ")(?=[ \\u00A0]+)",
+  "gu"
+);
+var GERMAN_TITLE = /^(?:Herrn?|Frau|Hr\.|Fr\.|Dr\.?|Prof\.?|geb\.)$/;
+var GREETING = new RegExp(
+  "(?:^|\\n)[ \\t]*(" + [
+    "Gr[\xFCu]ezi(?: mitenand)?",
+    "Gr[\xFCu]essech",
+    "Gr[\xFCu]ss Gott",
+    "Hoi",
+    "Sal[i\xFC]",
+    "Hallo",
+    "Liebe[rs]?",
+    "Sehr geehrte[rs]?",
+    "Gesch\xE4tzte[rs]?",
+    "Werte[rs]?",
+    "Guten (?:Tag|Morgen|Abend)",
+    "Bonjour",
+    "Bonsoir",
+    "Salut",
+    "Coucou",
+    "Ch[\xE8e]re?s?",
+    "Ciao",
+    "Salve",
+    "Buongiorno",
+    "Buonasera",
+    "Car[oaie]",
+    "Gentil(?:e|issim[oa])",
+    "Egregi[oa]",
+    "Dear(?:est)?",
+    "Hello",
+    "Hi",
+    "Hey",
+    "Good (?:morning|afternoon|evening)"
+  ].join("|") + ")[ \\t]*,?[ \\t]+",
+  "giu"
+);
+var GERMAN_GREETING = /^(?:gr|hoi|sal|hallo|liebe|sehr|gesch|werte|guten)/i;
+var CLOSING = new RegExp(
+  "(?:^|\\n)[ \\t]*(?:" + [
+    "(?:mit )?(?:freundliche[n]?|beste[n]?|liebe[n]?|herzliche[n]?|viele[n]?|sonnige[n]?|sch\xF6ne[n]?) (?:gr[\xFCu](?:ss|\xDF)e[n]?|gru(?:ss|\xDF))",
+    "gr[\xFCu](?:ss|\xDF)e",
+    "gru(?:ss|\xDF)",
+    "lg",
+    "mfg",
+    "(?:vielen |besten |herzlichen )?dank",
+    "danke(?: sch\xF6n| vielmals)?",
+    "(?:bien )?cordialement",
+    "(?:meilleures|sinc\xE8res|cordiales|mes meilleures) salutations",
+    "salutations(?: distingu\xE9es)?",
+    "bien \xE0 (?:vous|toi)",
+    "avec mes (?:meilleures|sinc\xE8res) salutations",
+    "merci(?: beaucoup| d\u2019avance| d'avance)?",
+    "(?:cordiali|distinti|cari|tanti|cordialissimi) saluti",
+    "un (?:caro |cordiale )?saluto",
+    "saluti",
+    "grazie(?: mille)?",
+    "(?:best|kind|warm|warmest) regards",
+    "regards",
+    "best wishes",
+    "best",
+    "cheers",
+    "(?:yours )?sincerely",
+    "yours faithfully",
+    "yours",
+    "many thanks",
+    "thanks(?: again)?",
+    "thank you"
+  ].join("|") + ")[ \\t]*[,.!]?[ \\t]*",
+  "giu"
+);
+var LABEL = new RegExp(
+  "(?:^|\\n)[ \\t]*(?:" + [
+    "Name",
+    "Vorname",
+    "Nachname",
+    "Familienname",
+    "Von",
+    "An",
+    "Kopie",
+    "Absender",
+    "Empf\xE4nger(?:in)?",
+    "Kontakt(?:person)?",
+    "Ansprechperson",
+    "Ansprechpartner(?:in)?",
+    "Mandant(?:in)?",
+    "Patient(?:in)?",
+    "Kunde",
+    "Kundin",
+    "Mitarbeiter(?:in)?",
+    "Nom",
+    "Pr\xE9nom",
+    "De",
+    "\xC0",
+    "Exp\xE9diteur",
+    "Destinataire",
+    "Nome",
+    "Cognome",
+    "Da",
+    "A",
+    "Mittente",
+    "Destinatario",
+    "Dipendente",
+    "From",
+    "To",
+    "Cc",
+    "Sender",
+    "Contact",
+    "Contatto",
+    "Client",
+    "Cliente",
+    "Customer",
+    "Employee",
+    "Attn",
+    "z\\. ?H\\.?",
+    "c/o"
+  ].join("|") + ")[ \\t]*:?[ \\t]+",
+  "gu"
+);
+var BEFORE_ADDRESS = /[ \u00A0]<[^\s<>@]{1,64}@[^\s<>]{1,255}>/gu;
+var LEGAL = new RegExp(
+  "(?<![\\p{L}\\p{N}])(?:AG|SA|S\\.A\\.|GmbH|S\xE0rl|Sarl|SARL|S\\.\xE0 r\\.l\\.|Sagl|SAGL|KlG|KG|OHG|GbR|Ltd\\.?|LLC|LLP|Inc\\.?|Corp\\.?|plc|PLC|SpA|S\\.p\\.A\\.|Srl|SRL|S\\.r\\.l\\.|SE|BV|B\\.V\\.|NV|N\\.V\\.|SAS)(?![\\p{L}\\p{N}])",
+  "gu"
+);
+var ENDS_WITH_LEGAL = new RegExp(`[ \\u00A0]${LEGAL.source.replace("(?<![\\p{L}\\p{N}])", "")}$`, "u");
+var NAME_EMAIL = /(?<![\p{L}\p{N}._%+-])([\p{L}]{1,30})[._-]([\p{L}]{2,30})@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
+var ROLE_ADDRESS = /* @__PURE__ */ new Set(["info", "office", "kontakt", "contact", "contatto", "support", "help", "hilfe", "admin", "service", "sales", "verkauf", "vendite", "hr", "jobs", "team", "mail", "no", "noreply", "reply", "billing", "buchhaltung", "contabilita", "compta", "hello", "hallo", "news", "newsletter", "webmaster", "postmaster", "privacy", "datenschutz", "security", "it"]);
+function nameCategory(term) {
+  return ENDS_WITH_LEGAL.test(term.trim()) ? "COMPANY" : "PERSON";
+}
+var isCapital = (w) => new RegExp("^\\p{Lu}", "u").test(w);
+function nameWord(t) {
+  return t.word.length >= 2 && isCapital(t.word) && new RegExp("\\p{Ll}", "u").test(t.word) && !new RegExp("\\p{N}", "u").test(t.word) && !NOT_NAMES.has(t.folded) && !PLACES.has(t.folded);
+}
+function companyWord(t) {
+  if (NOT_NAMES.has(t.folded) || !new RegExp("\\p{L}", "u").test(t.word)) return false;
+  return isCapital(t.word) || new RegExp("^\\p{N}", "u").test(t.word);
+}
+var Text = class {
+  constructor(s) {
+    this.s = s;
+    for (const m of s.matchAll(WORD6)) this.toks.push({ start: m.index, end: m.index + m[0].length, word: m[0], folded: fold(m[0]) });
+  }
+  s;
+  toks = [];
+  /** The first word that starts at or after `pos`, with only spaces (no line break) before it. */
+  wordAt(pos) {
+    let lo = 0;
+    let hi = this.toks.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (this.toks[mid].start < pos) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo >= this.toks.length) return -1;
+    return /^[ \t ]*$/.test(this.s.slice(pos, this.toks[lo].start)) ? lo : -1;
+  }
+  /** A one-letter initial with its dot: "A." in "A. Keller". */
+  initial(i) {
+    const t = this.toks[i];
+    return new RegExp("^\\p{Lu}$", "u").test(t.word) && this.s[t.end] === ".";
+  }
+  /** Whether word `i + 1` follows word `i` in the same name: one space between them, or ". " after an initial. */
+  joined(i) {
+    const b = this.toks[i + 1];
+    if (!b) return false;
+    const gap = this.s.slice(this.toks[i].end, b.start);
+    return gap === " " || gap === "\xA0" || this.initial(i) && (gap === ". " || gap === ".");
+  }
+  /** Whether the name clearly ends after word `i`: punctuation, a bracket, a line break or the end. */
+  endsAfter(i) {
+    const rest = this.s.slice(this.toks[i].end, this.toks[i].end + 3);
+    return rest === "" || /^[ \t ]*(?:$|[\n\r,;:!?()[\]"“”«»–—/]|\.(?:\s|$))/.test(rest);
+  }
+  /**
+   * Read a name from word `i`: particles that start a surname, then up to three words written like
+   * a name. `german`: a word after the first is taken only when the words before it are first names
+   * or initials, or when the name clearly ends after it and it does not end like a German noun.
+   */
+  readName(i, german) {
+    let k = i;
+    while (k < this.toks.length && PARTICLE2.has(this.toks[k].word) && this.joined(k) && k - i < 2) {
+      if (k === i && !PARTICLE_START.has(this.toks[k].word)) return null;
+      k++;
+    }
+    const head = this.toks[k];
+    if (!head || !(nameWord(head) || this.initial(k))) return null;
+    let last = k;
+    let words2 = 1;
+    while (words2 < 3 && this.joined(last)) {
+      const next = this.toks[last + 1];
+      const nameLike = nameWord(next) || this.initial(last + 1) && this.joined(last + 1);
+      if (!nameLike) break;
+      if (german) {
+        let allFirst = true;
+        for (let j = k; j <= last; j++) if (!FIRST_NAMES.has(this.toks[j].folded) && !this.initial(j)) allFirst = false;
+        if (!allFirst && !(this.endsAfter(last + 1) && !NOUN_ENDING.test(next.folded))) break;
+      }
+      last++;
+      words2++;
+    }
+    if (this.initial(last)) return null;
+    return { first: i, last };
+  }
+};
+function titles(t, out) {
+  for (const m of t.s.matchAll(TITLE)) {
+    let pos = m.index + m[0].length;
+    let german = GERMAN_TITLE.test(m[0]);
+    for (let n = 0; n < 2; n++) {
+      const rest = /^[ \u00A0]+/.exec(t.s.slice(pos));
+      const sticky = new RegExp(TITLE.source, "uy");
+      sticky.lastIndex = pos + rest[0].length;
+      const again = sticky.exec(t.s);
+      if (!again) break;
+      if (GERMAN_TITLE.test(again[0])) german = true;
+      pos = again.index + again[0].length;
+    }
+    let i = t.wordAt(pos);
+    if (i < 0) continue;
+    const role = t.toks[i];
+    if (isCapital(role.word) && !t.initial(i) && NOT_NAMES.has(role.folded) && t.joined(i) && nameWord(t.toks[i + 1])) i++;
+    const name = t.readName(i, german);
+    if (name) out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "title" });
+  }
+}
+function greetings(t, out) {
+  for (const m of t.s.matchAll(GREETING)) {
+    const pos = m.index + m[0].length;
+    if (TITLE_START.test(t.s.slice(pos))) continue;
+    const i = t.wordAt(pos);
+    if (i < 0) continue;
+    const name = t.readName(i, GERMAN_GREETING.test(m[1]));
+    if (name && t.endsAfter(name.last)) out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "greeting" });
+  }
+}
+var TITLE_START = new RegExp(`^(?:${TITLE.source.replace("(?<![\\p{L}\\p{N}.])", "")})`, "u");
+function signatures(t, out) {
+  for (const m of t.s.matchAll(CLOSING)) {
+    let pos = m.index + m[0].length;
+    const lineEnd = t.s.indexOf("\n", pos);
+    const rest = t.s.slice(pos, lineEnd < 0 ? void 0 : lineEnd).trim();
+    if (rest === "") {
+      if (lineEnd < 0) continue;
+      pos = lineEnd + 1;
+      const blank = t.s.slice(pos).match(/^[ \t]*\r?\n/);
+      if (blank) pos += blank[0].length;
+    }
+    const end = t.s.indexOf("\n", pos);
+    const line = t.s.slice(pos, end < 0 ? void 0 : end);
+    const lead = line.match(/^[ \t ]*/)[0].length;
+    let i = t.wordAt(pos + lead);
+    if (i < 0) continue;
+    const titled = new RegExp(TITLE.source, "uy");
+    titled.lastIndex = pos + lead;
+    if (titled.exec(t.s)) i = t.wordAt(titled.lastIndex);
+    if (i < 0) continue;
+    const name = t.readName(i, false);
+    if (!name) continue;
+    let nouns = false;
+    for (let k = name.first; k <= name.last; k++) if (NOUN_ENDING.test(t.toks[k].folded)) nouns = true;
+    if (nouns) continue;
+    const after = t.s.slice(t.toks[name.last].end, end < 0 ? void 0 : end);
+    if (!/^[ \t ]*[,.]?[ \t \r]*$/.test(after)) continue;
+    out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "signature" });
+  }
+}
+function firstNames(t, out) {
+  const n = t.toks.length;
+  for (let i = 0; i < n - 1; i++) {
+    if (!FIRST_NAMES.has(t.toks[i].folded) || !isCapital(t.toks[i].word)) continue;
+    let k = i;
+    while (k + 1 < n && t.joined(k) && FIRST_NAMES.has(t.toks[k + 1].folded) && isCapital(t.toks[k + 1].word) && k - i < 2) k++;
+    if (k + 2 < n && t.joined(k) && t.initial(k + 1) && t.joined(k + 1)) k++;
+    if (!t.joined(k)) {
+      if (k > i) out.push({ start: t.toks[i].start, end: t.toks[k].end, category: "PERSON", reason: "first-name" });
+      i = k;
+      continue;
+    }
+    let s = k + 1;
+    if (PARTICLE_START.has(t.toks[s].word) && t.joined(s)) s++;
+    const surname = t.toks[s];
+    if (!surname || !nameWord(surname) || NOUN_ENDING.test(surname.folded)) {
+      if (k > i) out.push({ start: t.toks[i].start, end: t.toks[k].end, category: "PERSON", reason: "first-name" });
+      i = k;
+      continue;
+    }
+    out.push({ start: t.toks[i].start, end: surname.end, category: "PERSON", reason: "first-name" });
+    i = s;
+  }
+}
+function surnames(t, out) {
+  for (let i = 1; i < t.toks.length; i++) {
+    const last = t.toks[i];
+    if (!SURNAMES.has(last.folded) || !nameWord(last) || !t.joined(i - 1)) continue;
+    const first = t.toks[i - 1];
+    if (!nameWord(first) || NOUN_ENDING.test(first.folded) || SURNAMES.has(first.folded)) continue;
+    out.push({ start: first.start, end: last.end, category: "PERSON", reason: "surname" });
+  }
+}
+function companies(t, out) {
+  for (const m of t.s.matchAll(LEGAL)) {
+    let lo = 0;
+    let hi = t.toks.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (t.toks[mid].end <= m.index) lo = mid + 1;
+      else hi = mid;
+    }
+    const i = lo - 1;
+    if (i < 0 || !/^[  ]$/.test(t.s.slice(t.toks[i].end, m.index))) continue;
+    let first = i;
+    let words2 = 0;
+    for (let k = i; k >= 0 && words2 < 4; k--) {
+      const tok = t.toks[k];
+      if (!companyWord(tok)) break;
+      first = k;
+      words2++;
+      if (k === 0) break;
+      const gap = t.s.slice(t.toks[k - 1].end, tok.start);
+      if (/^[  ]$/.test(gap)) continue;
+      if (/^[  ]*[&+][  ]*$/.test(gap)) continue;
+      break;
+    }
+    while (first < i && (NOT_NAMES.has(t.toks[first].folded) || NOUN_ENDING.test(t.toks[first].folded))) first++;
+    if (words2 === 0 || !companyWord(t.toks[first])) continue;
+    if (first > 0 && /^\d{4}$/.test(t.toks[first - 1].word) && /^[ \u00A0]$/.test(t.s.slice(t.toks[first - 1].end, t.toks[first].start))) continue;
+    out.push({ start: t.toks[first].start, end: m.index + m[0].length, category: "COMPANY", reason: "legal-form" });
+  }
+}
+function emails(t, out) {
+  for (const m of t.s.matchAll(NAME_EMAIL)) {
+    const a = fold(m[1]);
+    const b = fold(m[2]);
+    if (ROLE_ADDRESS.has(a) || ROLE_ADDRESS.has(b) || NOT_NAMES.has(b)) continue;
+    for (let i = 0; i < t.toks.length; i++) {
+      const tok = t.toks[i];
+      if (tok.folded !== b || !nameWord(tok) || b.length < 3) continue;
+      const prev = i > 0 && t.joined(i - 1) ? t.toks[i - 1] : null;
+      const full = prev && nameWord(prev) && (prev.folded === a || a.length === 1 && prev.folded[0] === a);
+      out.push({ start: full ? prev.start : tok.start, end: tok.end, category: "PERSON", reason: "email" });
+    }
+  }
+}
+var keyOf = termKey;
+function labels(t, out) {
+  for (const m of t.s.matchAll(LABEL)) {
+    const pos = m.index + m[0].length;
+    if (TITLE_START.test(t.s.slice(pos))) continue;
+    const colon = m[0].includes(":");
+    if (!colon && !/^\s*(?:c\/o|Attn|z\.)/.test(m[0])) continue;
+    const i = t.wordAt(pos);
+    if (i < 0) continue;
+    const name = t.readName(i, false);
+    if (!name || !t.endsAfter(name.last)) continue;
+    if (!colon && !/^\s*(?:$|\n|<)/.test(t.s.slice(t.toks[name.last].end))) continue;
+    let nouns = false;
+    for (let k = name.first; k <= name.last; k++) if (NOUN_ENDING.test(t.toks[k].folded)) nouns = true;
+    if (nouns) continue;
+    out.push({ start: t.toks[name.first].start, end: t.toks[name.last].end, category: "PERSON", reason: "label" });
+  }
+  for (const m of t.s.matchAll(BEFORE_ADDRESS)) {
+    let lo = 0;
+    let hi = t.toks.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (t.toks[mid].end <= m.index) lo = mid + 1;
+      else hi = mid;
+    }
+    const last = lo - 1;
+    if (last < 0 || !/^["”]?$/.test(t.s.slice(t.toks[last].end, m.index)) || !nameWord(t.toks[last])) continue;
+    let first = last;
+    while (first > 0 && last - first < 2 && nameWord(t.toks[first - 1]) && /^[ \u00A0]$/.test(t.s.slice(t.toks[first - 1].end, t.toks[first].start))) first--;
+    out.push({ start: t.toks[first].start, end: t.toks[last].end, category: "PERSON", reason: "label" });
+  }
+}
+var overlaps = (a, b) => a.start < b.end && b.start < a.end;
+var ORDER = { "legal-form": 0, title: 1, label: 2, signature: 3, greeting: 4, "first-name": 5, surname: 6, email: 7 };
+function nameHints(text, opts = {}) {
+  const s = text.length > HINT_LIMIT ? text.slice(0, HINT_LIMIT) : text;
+  const t = new Text(s);
+  const raw = [];
+  companies(t, raw);
+  titles(t, raw);
+  signatures(t, raw);
+  greetings(t, raw);
+  firstNames(t, raw);
+  surnames(t, raw);
+  emails(t, raw);
+  labels(t, raw);
+  raw.sort((a, b) => b.end - b.start - (a.end - a.start) || ORDER[a.reason] - ORDER[b.reason]);
+  const kept = [];
+  for (const r of raw) if (!kept.some((k) => overlaps(k, r))) kept.push(r);
+  kept.sort((a, b) => a.start - b.start);
+  const byKey = /* @__PURE__ */ new Map();
+  for (const r of kept) {
+    const term = s.slice(r.start, r.end);
+    const key = keyOf(term);
+    if (!key || byKey.has(key)) continue;
+    byKey.set(key, { term, category: r.category, reason: r.reason, at: r.start });
+  }
+  const people = [...byKey.entries()].filter(([k, v]) => v.category === "PERSON" && k.includes(" "));
+  const variants = /* @__PURE__ */ new Map();
+  for (const [key, v] of [...byKey.entries()]) {
+    if (v.category !== "PERSON" || key.includes(" ")) continue;
+    const owners = people.filter(([k]) => {
+      const w = k.split(" ");
+      return w[0] === key || w[w.length - 1] === key;
+    });
+    if (owners.length !== 1) continue;
+    const owner = owners[0][0];
+    variants.set(owner, [...variants.get(owner) ?? [], v.term]);
+    byKey.delete(key);
+  }
+  for (const [key, v] of byKey) {
+    if (v.category !== "COMPANY") continue;
+    const bare = v.term.replace(ENDS_WITH_LEGAL, "").trim();
+    const bareKey = keyOf(bare);
+    if (!bareKey || bareKey === key || !bareKey.includes(" ") && bareKey.length < 4 || NOT_NAMES.has(bareKey)) continue;
+    const seen = dictionaryMatches(s, compileDictionary([{ term: bare, category: "COMPANY", fuzzy: false }]));
+    if (seen.some((x) => !kept.some((k) => k.start <= x.start && x.end <= k.end))) variants.set(key, [...variants.get(key) ?? [], bare]);
+  }
+  const hints = [];
+  for (const [key, v] of byKey) {
+    if (opts.ignore?.has(key)) continue;
+    const hint = { term: v.term, category: v.category, variants: variants.get(key) ?? [], spans: [], reason: v.reason, key };
+    const dict = compileDictionary(hintEntries(hint));
+    hint.spans = dictionaryMatches(s, dict).map((x) => ({ start: x.start, end: x.end })).filter((sp) => !opts.covered?.some((c) => overlaps(c, sp)));
+    if (hint.spans.length > 0) hints.push(hint);
+  }
+  return hints.sort((a, b) => a.spans[0].start - b.spans[0].start);
+}
+function hintEntries(hint, label) {
+  const entry = (term) => ({
+    term,
+    category: hint.category,
+    // a typo or a missing umlaut in a long name; a short one exactly, so "Keller" never finds "Kellner"
+    fuzzy: termKey(term).replace(/ /g, "").length >= 8,
+    ...term === hint.term ? {} : { entity: hint.term },
+    ...label === void 0 ? {} : { label }
+  });
+  return [entry(hint.term), ...hint.variants.map(entry)];
+}
+function linkNames(entries) {
+  const long = entries.filter((e) => e.entity === void 0 && keyOf(e.term).includes(" "));
+  return entries.map((e) => {
+    if (e.entity !== void 0) return e;
+    const key = keyOf(e.term);
+    if (!key || key.includes(" ")) return e;
+    const owners = long.filter((o) => {
+      if (o.category !== e.category) return false;
+      const w = keyOf(o.term).split(" ");
+      return w[0] === key || w[w.length - 1] === key;
+    });
+    const distinct = new Set(owners.map((o) => keyOf(o.term)));
+    return distinct.size === 1 ? { ...e, entity: owners[0].term } : e;
+  });
+}
 export {
   CONFIDENTIAL_TERMS,
   CONFIDENTIAL_THRESHOLD,
   FUZZY_LIMIT,
+  HINT_LIMIT,
   MAX_ENTRIES,
   MAX_INPUT,
   PERSONAL_DATA,
@@ -4843,9 +5426,14 @@ export {
   dictionaryMatches,
   editDistance,
   fold,
+  hintEntries,
   identityOf,
   isPersonalCategory,
+  linkNames,
+  nameCategory,
+  nameHints,
   parseDictionaryCsv,
   pseudonymSpans,
-  redact
+  redact,
+  termKey
 };
