@@ -51,6 +51,12 @@ On first install the extension opens a local welcome page, part of the
 extension, where you can try the detection on text you type. It loads nothing
 from the network.
 
+When a value is replaced with a numbered placeholder (`[EMAIL_1]`), the
+extension keeps which value each placeholder stands for in the memory of that
+tab, so the same value gets the same placeholder and you can see it again in
+the answer. It is never written to disk and never sent, and it is gone when the
+tab is closed or reloaded. "Forget them now" in the popup clears it sooner.
+
 ## What Contextia stores
 
 Contextia stores a small amount of data **locally on your device only**, using the
@@ -63,6 +69,9 @@ synced. It consists of:
   detector type, the severity, and the action taken (flagged / redacted / allowed
   / blocked). **The matched secret value itself is never stored.**
 - **Aggregate counters**: e.g. how many secrets were caught.
+- **Your list of names**, if you import one (customers, projects, people to
+  replace with placeholders), and the words of your own that mark a confidential
+  text. They are kept with your settings.
 - **A copy of your organization's policy**, if your browser is managed and the
   administrator set one for Contextia, so the settings it fixes apply at once.
 
