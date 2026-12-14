@@ -41,7 +41,7 @@ person's choice, and the settings page shows it as "Set by your organization", g
 |---|---|
 | `mode` | `"warn"`, `"auto-redact"`, `"block"` or `"off"` |
 | `enabledDetectors` | the exact detector ids to run (`contextia list`) |
-| `personalData` | `true`: also emails, phone numbers, IBANs, cards, identity and tax numbers; `false`: never |
+| `personalData` | `true`: also emails, phone numbers, IBANs, cards, street addresses, public IPs, Swiss AHV and UID numbers, identity and tax numbers; `false`: never |
 | `severityOverrides` | `{ "jwt": "critical" }` |
 | `allowlist` | `{ "values": [...], "patterns": [...] }` never flagged, added to each person's own |
 | `redactlist` | `{ "values": [...], "patterns": [...] }` always redacted: customer names, code names |
@@ -49,6 +49,13 @@ person's choice, and the settings page shows it as "Set by your organization", g
 | `signature` | `true` or `false`: the one-line "redacted by Contextia" note |
 | `localStatsUrl` | a loopback URL for the catch counts (see section 4); anything else is ignored |
 | `extraSites` | more sites to watch: `["m365.cloud.microsoft", "chat.example.com"]` |
+| `pseudonyms` | `true`: numbered placeholders (`[EMAIL_1]`, `[CUSTOMER_2]`); `false`: `⟨redacted:type⟩` |
+| `dictionary` | names to pseudonymize for everyone, added to each person's own list: `[{ "term": "Brunner Logistik AG", "category": "CUSTOMER", "fuzzy": true }]` |
+| `confidential` | `true`: flag a message that says it is confidential ("Streng vertraulich", "Riservato"); Block mode stops it |
+| `confidentialTerms` | more words that mark a confidential text: `["Projekt Alpstein"]` |
+
+See [PSEUDONYMIZATION.md](PSEUDONYMIZATION.md) for what the placeholders, the list and the
+confidential warning do, and what they do not.
 
 **Chrome on Linux** (`/etc/opt/chrome/policies/managed/contextia.json`; Chromium reads
 `/etc/chromium/policies/managed/`):

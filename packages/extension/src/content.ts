@@ -1,5 +1,6 @@
-import { redact, type Config, type Finding } from '@sbr0nch/contextia-engine'
-import { findSecrets } from './scan.js'
+import { compileDictionary, type CompiledDictionary, type Config, type Finding } from '@sbr0nch/contextia-engine'
+import { findSecrets, redactable, type Extras } from './scan.js'
+import { replaceFound } from './replace.js'
 import { FileGuard } from './file-guard.js'
 import { composerAt, composersFor, findComposer, type Composer } from './composer.js'
 import { Hud } from './ui.js'
@@ -76,7 +77,12 @@ async function init(): Promise<void> {
     files = new FileGuard({
       mode: () => settings.mode,
       canAllow: () => policy.userAllowlist !== false,
-      scan: (text) => findSecrets(text, effectiveConfig(), settings.redactlist, sessionAllow).findings,
+      // files are checked for values; a confidential marking is looked for in the message
+      scan: (text) => {
+        const { dictionary } = extras()
+        return findSecrets(text, effectiveConfig(), settings.redactlist, sessionAllow, dictionary ? { dictionary } : {}).findings
+      },
+      replace: (text, fs) => replaceFound(text, fs, settings.pseudonyms),
       ask: (d) => hud.askFiles(d),
       notice: (text, tone) => hud.notice(text, tone),
       progress: (text) => hud.progress(text),
@@ -125,6 +131,17 @@ function effectiveConfig(): Config {
   }
 }
 
+// The person's list, compiled once for as long as it does not change.
+let compiled: { from: Settings['dictionary']; dict: CompiledDictionary } | null = null
+function extras(): Extras {
+  if (settings.dictionary.length === 0) compiled = null
+  else if (compiled?.from !== settings.dictionary) compiled = { from: settings.dictionary, dict: compileDictionary(settings.dictionary) }
+  return {
+    ...(compiled ? { dictionary: compiled.dict } : {}),
+    ...(settings.confidential ? { confidential: settings.confidentialTerms.map((term) => ({ term, weight: 55 })) } : {}),
+  }
+}
+
 function scan(from?: EventTarget | null): void {
   if (settings.mode === 'off') {
     findings = []
@@ -139,7 +156,8 @@ function scan(from?: EventTarget | null): void {
   updateSendButton()
   if (findings.length) {
     logNew(findings)
-    if (settings.mode === 'auto-redact') doRedact('redacted')
+    // a confidential marking stays on screen: there is nothing in it to redact
+    if (settings.mode === 'auto-redact' && findings.some(redactable)) doRedact('redacted')
   }
 }
 
@@ -150,7 +168,7 @@ let scanTruncated = false
 
 // Detected secrets plus the user's own "always redact" values (see scan.ts).
 function scanText(text: string): Finding[] {
-  const scanned = findSecrets(text, effectiveConfig(), settings.redactlist, sessionAllow)
+  const scanned = findSecrets(text, effectiveConfig(), settings.redactlist, sessionAllow, extras())
   scanTruncated = scanned.truncated
   return scanned.findings
 }
@@ -181,8 +199,8 @@ function restoreButton(b: HTMLElement): void {
 }
 
 function doRedactOne(f: Finding): void {
-  if (!composer) return
-  composer.setText(redact(composer.getText(), [f]))
+  if (!composer || !redactable(f)) return
+  composer.setText(replaceFound(composer.getText(), [f], settings.pseudonyms))
   void bumpStats({ redacted: 1 })
   void appendLog([entry(f, 'redacted')])
   report(f, 'redact')
@@ -200,12 +218,13 @@ function withSignature(text: string, count: number): string {
 }
 
 function doRedact(action: LogAction): void {
-  if (!composer || findings.length === 0) return
-  const redacted = withSignature(redact(composer.getText(), findings), findings.length)
+  const values = findings.filter(redactable)
+  if (!composer || values.length === 0) return
+  const redacted = withSignature(replaceFound(composer.getText(), values, settings.pseudonyms), values.length)
   composer.setText(redacted)
-  void bumpStats({ redacted: findings.length })
-  void appendLog(findings.map((f) => entry(f, action)))
-  for (const f of findings) report(f, 'redact')
+  void bumpStats({ redacted: values.length })
+  void appendLog(values.map((f) => entry(f, action)))
+  for (const f of values) report(f, 'redact')
   setTimeout(scan, 0)
 }
 

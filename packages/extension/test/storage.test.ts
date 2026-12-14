@@ -121,6 +121,11 @@ describe('defaults and stored shape', () => {
       signature: false,
       localStatsEnabled: false,
       localStatsUrl: '',
+      // how a redaction is written, not an opt-in: [EMAIL_1] instead of ⟨redacted:email⟩
+      pseudonyms: true,
+      dictionary: [],
+      confidential: false,
+      confidentialTerms: [],
     })
   })
 

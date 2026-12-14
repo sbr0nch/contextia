@@ -17,7 +17,11 @@ import { fold } from './dictionary.js'
 // name that is not in the dictionary) is not replaced. Under the GDPR and the Swiss FADP,
 // pseudonymized data is still personal data.
 
-/** The placeholder category for each detector. A detector not listed is a credential: SECRET. */
+/**
+ * The placeholder category for each personal-data detector. A detector not listed finds a
+ * credential, and its placeholder names it ([GITHUB_TOKEN_1], [AWS_ACCESS_KEY_ID_1]): the AI
+ * still knows what kind of key was there, as it did with ⟨redacted:github_token⟩.
+ */
 const CATEGORY: Readonly<Record<string, string>> = {
   email: 'EMAIL',
   phone_e164: 'PHONE',
@@ -45,11 +49,15 @@ const CATEGORY: Readonly<Record<string, string>> = {
   india_pan: 'ID_NUMBER',
   custom: 'TERM',
 }
+const PERSONAL = new Set(Object.values(CATEGORY).filter((c) => c !== 'TERM'))
 
 /** What kind of value a finding is, as its placeholder names it. */
-export function categoryOf(f: Finding): string {
-  return f.category ?? CATEGORY[f.type] ?? 'SECRET'
+export function categoryOf(f: Pick<Finding, 'type' | 'category'>): string {
+  return f.category ?? CATEGORY[f.type] ?? (f.type.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'SECRET')
 }
+
+/** Whether a category is one of the personal-data kinds above (not a credential, not a list's own). */
+export const isPersonalCategory = (category: string): boolean => PERSONAL.has(category)
 
 /**
  * The identity of a value within its category: what is left when the ways of writing it are
@@ -75,13 +83,15 @@ export function identityOf(category: string, value: string): string {
     case 'VAT_ID':
     case 'ID_NUMBER':
       return value.replace(/[^0-9A-Za-z]/g, '').toUpperCase()
-    case 'SECRET':
-      // two keys that differ only in case are two keys: putting one back for the other is wrong
-      return value
-    default:
-      // a name: its words, folded as the dictionary folds them, so "Müller AG", "MUELLER AG" and
-      // "Mueller-AG" are one
+    case 'ADDRESS':
+    case 'TERM':
+      // words: folded as the dictionary folds them, so "Müller AG", "MUELLER AG" and "Mueller-AG"
+      // are one (a dictionary match carries its entry, so this is for the rest)
       return fold(value).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')
+    default:
+      // a key, or anything else: written differently is different. Two keys that differ only in
+      // case are two keys, and putting one back for the other would be wrong.
+      return value
   }
 }
 

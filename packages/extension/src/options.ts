@@ -1,4 +1,4 @@
-import { detectors, PERSONAL_DATA } from '@sbr0nch/contextia-engine'
+import { detectors, PERSONAL_DATA, parseDictionaryCsv, categoryOf, type Finding } from '@sbr0nch/contextia-engine'
 import {
   getSettings,
   setSettings,
@@ -20,6 +20,7 @@ import { markNode } from './brand.js'
 import { isLoopbackUrl, DEFAULT_STATS_URL } from './reporter.js'
 import { api } from './api.js'
 import { showLoadError } from './load-error.js'
+import { CONFIDENTIAL } from './redactable.js'
 
 const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: 'warn', label: 'Warn', hint: 'Flag and let me decide' },
@@ -146,7 +147,7 @@ function renderDetectors(app: HTMLElement): void {
   const pdText = el('div')
   pdText.append(
     el('div', 'cx-line-t', 'Personal data'),
-    el('div', 'cx-line-s', 'Also flag email addresses, phone numbers, IBANs, card numbers, identity and tax numbers (Italy, Spain, France, Germany, UK, US, India).'),
+    el('div', 'cx-line-s', 'Also flag email addresses, phone numbers, IBANs, card numbers, street addresses, public IP addresses, Swiss AHV and UID numbers, identity and tax numbers (Italy, Spain, France, Germany, UK, US, India).'),
   )
   if (personalLocked) pdText.append(lockNote())
   pdRow.append(
@@ -280,6 +281,119 @@ function renderAllowlists(app: HTMLElement): void {
   actions.append(save, saved)
   c.append(actions)
   app.append(c)
+}
+
+/** A switch with its title and explanation, locked when the policy sets it. */
+function switchLine(title: string, sub: string, on: boolean, locked: boolean, save: (v: boolean) => void): HTMLElement {
+  const row = el('div', 'cx-line')
+  const text = el('div')
+  text.append(el('div', 'cx-line-t', title), el('div', 'cx-line-s', sub))
+  if (locked) text.append(lockNote())
+  row.append(text, toggle(on, save, title, locked))
+  return row
+}
+
+// Pseudonymization: placeholders, the person's list of names, confidential markings. The text
+// here says what it does and what it does not; it never promises anonymity.
+function renderPseudonyms(app: HTMLElement): void {
+  const c = card('Pseudonymization')
+  c.append(
+    switchLine(
+      'Numbered placeholders',
+      'Replace what is found with [EMAIL_1], [IBAN_2], [CUSTOMER_1] instead of ⟨redacted⟩. The same value gets the same placeholder in this tab, so the AI can still tell people and accounts apart. Which value is behind a placeholder stays in the tab’s memory and is gone when the tab is closed.',
+      shown.pseudonyms,
+      policy.pseudonyms !== undefined,
+      (v) => void persist({ pseudonyms: v }),
+    ),
+  )
+
+  // the person's list, from a CSV chosen here and read here
+  const list = el('div', 'cx-field')
+  list.append(el('label', '', 'Your list: customers, projects, people'))
+  list.append(
+    el(
+      'div',
+      'cx-line-s',
+      'A CSV with one name per line: name;category;fuzzy (category and fuzzy are optional). “Müller AG” also finds MUELLER AG; with fuzzy, a typo or a missing letter too. The file is read in this browser and kept in its storage.',
+    ),
+  )
+  const status = el('div', 'cx-muted')
+  const paintList = () => {
+    const n = settings.dictionary.length
+    status.textContent = n === 0 ? 'No list yet.' : `${n} name${n === 1 ? '' : 's'} in your list.`
+  }
+  paintList()
+  const problems = el('div', 'cx-muted')
+  const file = document.createElement('input')
+  file.type = 'file'
+  file.accept = '.csv,.txt,text/csv,text/plain'
+  file.hidden = true
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0]
+    file.value = ''
+    if (!f) return
+    const { entries, errors } = parseDictionaryCsv(await f.text())
+    await persist({ dictionary: entries })
+    paintList()
+    problems.textContent = errors.length ? `${errors.length} line${errors.length === 1 ? '' : 's'} left out: ${errors.slice(0, 3).join('; ')}${errors.length > 3 ? '…' : ''}` : ''
+  })
+  const pick = el('button', 'cx-primary', 'Import CSV…') as HTMLButtonElement
+  pick.addEventListener('click', () => file.click())
+  const clear = el('button', '', 'Clear list') as HTMLButtonElement
+  clear.addEventListener('click', async () => {
+    await persist({ dictionary: [] })
+    paintList()
+    problems.textContent = ''
+  })
+  const actions = el('div', 'cx-actions')
+  actions.append(pick, clear, file)
+  list.append(status, problems, actions)
+  if (policy.dictionary?.length) list.append(lockNote(`Your organization adds ${policy.dictionary.length} more`))
+  c.append(list)
+
+  c.append(
+    switchLine(
+      'Warn about confidential texts',
+      'Flag a message that says it is confidential: “Streng vertraulich”, “Nur für den internen Gebrauch”, “Riservato”, “For internal use only”, “Strictement confidentiel”. In Block mode the send waits until you allow it.',
+      shown.confidential,
+      policy.confidential !== undefined,
+      (v) => void persist({ confidential: v }),
+    ),
+  )
+  const words = el('div', 'cx-field')
+  words.append(el('label', '', 'Your own words that mark a confidential text'))
+  const terms = document.createElement('textarea')
+  terms.value = settings.confidentialTerms.join('\n')
+  terms.placeholder = 'one per line, e.g. a project or a system name'
+  words.append(terms)
+  if (policy.confidentialTerms?.length) words.append(lockNote(`Your organization adds ${policy.confidentialTerms.length} more`))
+  const save = el('button', 'cx-primary', 'Save words') as HTMLButtonElement
+  const saved = el('span', 'cx-saved', 'Saved')
+  save.addEventListener('click', async () => {
+    await persist({ confidentialTerms: lines(terms.value) })
+    saved.classList.add('cx-saved-on')
+    setTimeout(() => saved.classList.remove('cx-saved-on'), 1400)
+  })
+  const wordActions = el('div', 'cx-actions')
+  wordActions.append(save, saved)
+  words.append(wordActions)
+  c.append(words)
+
+  c.append(
+    el(
+      'p',
+      'cx-muted',
+      'This is pseudonymization, not anonymization. Contextia replaces values with a fixed format (e-mail, phone, IBAN, AHV, card number, address, keys) and the names in your list. A name that is not in your list is not found, and the words around a placeholder can still say who it is. Pseudonymized data is still personal data under the Swiss FADP and the GDPR.',
+    ),
+  )
+  app.append(c)
+}
+
+/** The kind of value a log entry is about, as its placeholder would name it. */
+function kindOf(type: string): string {
+  if (type === 'dictionary') return 'YOUR LIST'
+  if (type === CONFIDENTIAL) return 'CONFIDENTIAL'
+  return categoryOf({ type } as Finding)
 }
 
 /** Ask the browser for access to sites; true when granted. Must run inside a click. */
@@ -469,6 +583,14 @@ async function renderActivity(app: HTMLElement): Promise<void> {
   const [log, stats] = await Promise.all([getLog(), getStats()])
   const c = card('Activity', `${stats.caught} caught · ${stats.allowed} allowed · ${stats.leaked} leaked`)
 
+  // how many of each kind were caught, from the log (counts only: the log holds no values)
+  const kinds = new Map<string, number>()
+  for (const e of log) if (e.action === 'flagged') kinds.set(kindOf(e.type), (kinds.get(kindOf(e.type)) ?? 0) + 1)
+  if (kinds.size > 0) {
+    const sorted = [...kinds].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    c.append(el('div', 'cx-muted', `By kind: ${sorted.map(([k, n]) => `${k} ${n}`).join(' · ')}`))
+  }
+
   const list = el('div', 'cx-log')
   if (log.length === 0) list.append(el('div', 'cx-muted', 'Nothing logged yet.'))
   for (const e of log.slice(0, 50)) {
@@ -514,6 +636,7 @@ async function render(): Promise<void> {
   renderModes(app)
   renderDetectors(app)
   renderAllowlists(app)
+  renderPseudonyms(app)
   await renderSites(app)
   renderIntegration(app)
   try {

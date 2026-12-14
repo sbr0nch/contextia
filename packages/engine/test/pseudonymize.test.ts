@@ -13,6 +13,7 @@ import {
   MAX_ENTRIES,
   Pseudonymizer,
   categoryOf,
+  isPersonalCategory,
   identityOf,
   pseudonymSpans,
   PLACEHOLDER,
@@ -332,7 +333,11 @@ describe('placeholders', () => {
     expect(categoryOf(f('email', 0, 1))).toBe('EMAIL')
     expect(categoryOf(f('dach_phone', 0, 1))).toBe('PHONE')
     expect(categoryOf(f('dictionary', 0, 1, { category: 'CUSTOMER' }))).toBe('CUSTOMER')
-    expect(categoryOf(f('github_token', 0, 1))).toBe('SECRET')
+    expect(categoryOf(f('github_token', 0, 1))).toBe('GITHUB_TOKEN')
+    expect(categoryOf(f('__', 0, 1))).toBe('SECRET')
+    expect(isPersonalCategory('IBAN')).toBe(true)
+    expect(isPersonalCategory('TERM')).toBe(false)
+    expect(isPersonalCategory('GITHUB_TOKEN')).toBe(false)
   })
 
   it('takes away the ways of writing a value', () => {
@@ -343,9 +348,10 @@ describe('placeholders', () => {
     expect(identityOf('PHONE', '+41 (0)79 412 33 18')).toBe(identityOf('PHONE', '079 412 33 18'))
     expect(identityOf('IBAN', 'ch93 0076 2011 6238 5295 7')).toBe('CH9300762011623852957')
     for (const c of ['CARD', 'AHV', 'UID', 'TAX_ID', 'VAT_ID', 'ID_NUMBER']) expect(identityOf(c, 'a-b c.d')).toBe('ABCD')
-    expect(identityOf('SECRET', 'sk-AbC')).toBe('sk-AbC') // case matters in a key
-    expect(identityOf('CUSTOMER', ' Müller-AG ')).toBe('mueller ag')
+    expect(identityOf('OPENAI_KEY', 'sk-AbC')).toBe('sk-AbC') // case matters in a key
+    expect(identityOf('TERM', ' Müller-AG ')).toBe('mueller ag')
     expect(identityOf('ADDRESS', 'Seestr. 3')).toBe('seestr 3')
+    expect(identityOf('CUSTOMER', 'Müller AG')).toBe('Müller AG') // a list's own category: its entry is the identity
   })
 
   it('merges overlapping findings into one span', () => {
@@ -383,8 +389,8 @@ describe('placeholders', () => {
     expect(q.pseudonymize('MUELLER AG xyz', [entry, f('email', 5, 14)]).text).toBe('[CUSTOMER_1]')
     expect(q.pseudonymize('ab MUELLER AG', [{ ...entry, start: 3, end: 13 }, f('email', 0, 6)]).text).toBe('[CUSTOMER_2]')
     expect(q.rehydrate('[CUSTOMER_1] [CUSTOMER_2]')).toBe('MUELLER AG xyz ab MUELLER AG')
-    // without a dictionary entry the name's own words are the identity, folded the same way
-    expect(p.placeholderFor('CUSTOMER', 'Müller  AG')).toBe('[CUSTOMER_1]')
+    // with the entry's key the same name gets the same placeholder however it is written
+    expect(p.placeholderFor('CUSTOMER', 'Müller  AG', 'mueller ag')).toBe('[CUSTOMER_1]')
     expect(p.placeholderFor('CUSTOMER', 'Meier AG')).toBe('[CUSTOMER_2]')
   })
 
@@ -431,7 +437,7 @@ describe('how confidential a text says it is', () => {
 
   it('counts each word once, at its best, and stops at 100', () => {
     const r = classify('vertraulich\nDas ist vertraulich.')
-    expect(r.terms).toEqual([{ term: 'vertraulich', points: 53, stamp: true }])
+    expect(r.terms).toEqual([{ term: 'vertraulich', points: 53, stamp: true, start: 0, end: 11 }])
     const all = classify('STRENG VERTRAULICH\nBetriebshandbuch, Lohnliste, Personaldossier, Payroll')
     expect(all.score).toBe(100)
     expect(all.terms[0]!.term).toBe('streng vertraulich')

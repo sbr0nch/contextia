@@ -244,7 +244,9 @@ const DBPW = 'S3cr3t' + 'Passw0rd'
 const GHF = 'ghp_' + 'aB3dE6gH9jK2mN5pQ8rS1tV4wX7yZ0cF3hL6'
 const SECRETS = [AWS, GHF, DBPW]
 const ENV = ['# deploy settings', `AWS_ACCESS_KEY_ID=${AWS}`, `GITHUB_TOKEN=${GHF}`, `DATABASE_URL=postgres://app:${DBPW}@db.internal:5432/app`, 'DEBUG=true', 'REGION=eu-west-1', ''].join('\n')
-const PH = (type) => `⟨redacted:${type}⟩`
+// what a redacted copy holds: a numbered placeholder named after the key (each key is the first
+// of its kind in its tab)
+const PH = (type) => `[${type.toUpperCase()}_1]`
 const ENV_REDACTED = ENV.replace(AWS, PH('aws_access_key_id')).replace(GHF, PH('github_token')).replace(`postgres://app:${DBPW}@db.internal:5432`, PH('db_connection_string'))
 const ENV_SUMMARY = '.env contains 3 secrets: AWS access key ID, GitHub token, Connection string with credentials'
 const T = new Date('2026-11-30T09:00:00Z')

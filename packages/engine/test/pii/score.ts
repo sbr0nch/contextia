@@ -9,7 +9,7 @@
 // the span is a false alarm. A value found inside a wider span (one that also takes the word
 // after it) counts as found; the last column says how many were replaced exactly.
 
-import { detect, PERSONAL_DATA, detectors, compileDictionary, dictionaryFindings, pseudonymSpans } from '../../src/index.js'
+import { detect, PERSONAL_DATA, detectors, compileDictionary, dictionaryFindings, pseudonymSpans, isPersonalCategory } from '../../src/index.js'
 import type { Finding } from '../../src/index.js'
 import { parse, type Gold } from './annotate.js'
 import type { DictEntry } from './edge-cases.js'
@@ -22,8 +22,8 @@ export const PROFILE: string[] = [
   ...new Set([...detectors.filter((d) => d.defaultEnabled).map((d) => d.id), ...PERSONAL_DATA, 'url', 'internal_hostname', 'private_ip']),
 ]
 
-/** Dictionary categories are the person's own; they are scored together as TERM. */
-const scored = (f: Finding, category: string): string => (f.type === 'dictionary' ? 'TERM' : category)
+/** Dictionary categories are the person's own, scored together as TERM; every kind of key as SECRET. */
+const scored = (f: Finding, category: string): string => (f.type === 'dictionary' ? 'TERM' : isPersonalCategory(category) || category === 'TERM' ? category : 'SECRET')
 
 export interface Span {
   start: number

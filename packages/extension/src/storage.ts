@@ -1,4 +1,4 @@
-import { detectors, PERSONAL_DATA, type Config, type Severity, type Finding } from '@sbr0nch/contextia-engine'
+import { detectors, PERSONAL_DATA, cleanCategory, MAX_ENTRIES, type Config, type Severity, type Finding, type DictionaryEntry } from '@sbr0nch/contextia-engine'
 import { api } from './api.js'
 import { isLoopbackUrl } from './reporter.js'
 
@@ -26,6 +26,17 @@ export interface Settings {
    * Only loopback URLs are ever used; anything else is ignored.
    */
   localStatsUrl: string
+  /**
+   * Replace what is found with numbered placeholders that say what it was ([EMAIL_1], [IBAN_2]),
+   * the same placeholder for the same value within the tab. Off: ⟨redacted:type⟩ as before.
+   */
+  pseudonyms: boolean
+  /** The person's own list of names (customers, projects, people), imported from a CSV. */
+  dictionary: DictionaryEntry[]
+  /** Warn when a text says it is confidential ("Streng vertraulich", "Riservato"). Off by default. */
+  confidential: boolean
+  /** The person's own words that mark a confidential text (a project, a system). */
+  confidentialTerms: string[]
 }
 
 export type LogAction = 'flagged' | 'redacted' | 'allowed' | 'blocked'
@@ -55,6 +66,10 @@ export const DEFAULT_SETTINGS: Settings = {
   signature: false,
   localStatsEnabled: false,
   localStatsUrl: '',
+  pseudonyms: true,
+  dictionary: [],
+  confidential: false,
+  confidentialTerms: [],
 }
 
 const SETTINGS_KEY = 'settings'
@@ -94,6 +109,14 @@ export interface Policy {
   localStatsUrl?: string
   /** More sites to watch, as host names (`chat.example.com`). Each still needs the browser's grant. */
   extraSites?: string[]
+  /** Numbered placeholders ([EMAIL_1]) or ⟨redacted:type⟩. */
+  pseudonyms?: boolean
+  /** Names everyone's list holds (customers, projects). Added to the person's own. */
+  dictionary?: DictionaryEntry[]
+  /** Warn when a text says it is confidential. */
+  confidential?: boolean
+  /** Words that mark a confidential text in this organization. Added to the person's own. */
+  confidentialTerms?: string[]
 }
 
 const MODES: readonly Mode[] = ['warn', 'auto-redact', 'block', 'off']
@@ -112,6 +135,24 @@ export function siteHost(v: string): string | null {
   const t = v.trim().toLowerCase()
   const m = /^(?:https:\/\/)?((?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)(?::\d+)?(?:\/.*)?$/.exec(t)
   return m ? m[1]! : null
+}
+
+/** A list of names as a policy or old settings hold it, keeping only well-formed entries. */
+export function readDictionary(v: unknown): DictionaryEntry[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out: DictionaryEntry[] = []
+  for (const e of v) {
+    if (out.length >= MAX_ENTRIES) break
+    if (!e || typeof e !== 'object') continue
+    const o = e as Record<string, unknown>
+    if (typeof o['term'] !== 'string' || o['term'].trim().length < 2) continue
+    out.push({
+      term: o['term'].trim(),
+      category: cleanCategory(typeof o['category'] === 'string' ? o['category'] : ''),
+      fuzzy: o['fuzzy'] === true,
+    })
+  }
+  return out
 }
 
 /**
@@ -140,6 +181,12 @@ export function readPolicy(raw: unknown): Policy {
   if (typeof r['localStatsUrl'] === 'string' && isLoopbackUrl(r['localStatsUrl'])) p.localStatsUrl = r['localStatsUrl']
   const sites = strings(r['extraSites'])
   if (sites) p.extraSites = [...new Set(sites.map(siteHost).filter((h): h is string => h !== null))]
+  if (typeof r['pseudonyms'] === 'boolean') p.pseudonyms = r['pseudonyms']
+  const dictionary = readDictionary(r['dictionary'])
+  if (dictionary) p.dictionary = dictionary
+  if (typeof r['confidential'] === 'boolean') p.confidential = r['confidential']
+  const terms = strings(r['confidentialTerms'])
+  if (terms) p.confidentialTerms = terms.map((t) => t.trim()).filter(Boolean)
   return p
 }
 
@@ -202,6 +249,10 @@ export function applyPolicy(user: Settings, policy: Policy): Settings {
     signature: policy.signature ?? user.signature,
     localStatsEnabled: policy.localStatsUrl !== undefined || user.localStatsEnabled,
     localStatsUrl: policy.localStatsUrl ?? user.localStatsUrl,
+    pseudonyms: policy.pseudonyms ?? user.pseudonyms,
+    dictionary: policy.dictionary ? [...user.dictionary, ...policy.dictionary] : user.dictionary,
+    confidential: policy.confidential ?? user.confidential,
+    confidentialTerms: policy.confidentialTerms ? [...new Set([...user.confidentialTerms, ...policy.confidentialTerms])] : user.confidentialTerms,
   }
 }
 

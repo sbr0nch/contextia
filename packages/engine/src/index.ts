@@ -21,7 +21,7 @@ export {
   MAX_ENTRIES,
 } from './dictionary.js'
 export type { DictionaryEntry, CompiledDictionary } from './dictionary.js'
-export { Pseudonymizer, categoryOf, identityOf, pseudonymSpans, PLACEHOLDER } from './pseudonymize.js'
+export { Pseudonymizer, categoryOf, identityOf, isPersonalCategory, pseudonymSpans, PLACEHOLDER } from './pseudonymize.js'
 export type { PseudonymSpan, Replacement } from './pseudonymize.js'
 export { classify, CONFIDENTIAL_TERMS, CONFIDENTIAL_THRESHOLD } from './classify.js'
 export type { ConfidentialTerm, Classification } from './classify.js'

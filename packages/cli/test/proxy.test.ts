@@ -77,6 +77,21 @@ describe('textNodes / processPayload', () => {
     expect(text).not.toMatch(/Zephyr|42-7|AKIAIOSFODNN7EXAMPLE/)
     expect(text).toContain('⟨redacted:custom⟩')
   })
+
+  it('also redacts the names in a --dictionary list, in values, every string and keys', async () => {
+    const { compileDictionary } = await import('@sbr0nch/contextia-engine')
+    const { indexJson } = await import('../src/json.js')
+    const { processEveryString, processKeys } = await import('../src/proxy.js')
+    const own = { values: [], patterns: [], dictionary: compileDictionary([{ term: 'Brunner Logistik AG', category: 'CUSTOMER', fuzzy: true }]) }
+    const body = { messages: [{ role: 'user', content: 'Offerte für Brunner Logistk AG' }] }
+    const findings = processPayload(body, 'redact', configFor(), own)
+    expect(findings.map((f) => [f.type, f.category])).toEqual([['dictionary', 'CUSTOMER']])
+    expect(body.messages[0]!.content).toBe('Offerte für ⟨redacted:dictionary⟩')
+    const raw = '{"Brunner Logistik AG": "an Brunner Logistik AG"}'
+    const index = indexJson(raw)!
+    expect(processEveryString(raw, index, 'redact', configFor(), own).findings).toHaveLength(1)
+    expect(processKeys(index, 'redact', configFor(), own).findings).toHaveLength(1)
+  })
 })
 
 describe('browser events (/__contextia/events)', () => {

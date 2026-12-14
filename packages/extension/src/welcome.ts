@@ -2,7 +2,7 @@
 // mode in force, and where the other parts live. Everything on it is local: the try-it box runs
 // the engine in this page, and nothing is loaded from the network.
 
-import { redact } from '@sbr0nch/contextia-engine'
+import { redact, Pseudonymizer } from '@sbr0nch/contextia-engine'
 import { applyPolicy, getPolicy, getSettings, POLICY_KEY, toEngineConfig, type Mode, type Policy, type Settings } from './storage.js'
 import { findSecrets } from './scan.js'
 import { builtInOrigins, hostOf } from './sites.js'
@@ -81,7 +81,9 @@ function renderTry(app: HTMLElement): void {
       row.append(left, el('span', 'cx-try-mask', mask(f.match)))
       out.append(row)
     }
-    out.append(el('div', 'cx-try-sub', 'Redacted, the chat would get:'), el('pre', 'cx-pre', redact(text, findings)))
+    // as a chat tab would write it: placeholders numbered from 1, or ⟨redacted:type⟩
+    const redacted = settings.pseudonyms ? new Pseudonymizer().pseudonymize(text, findings).text : redact(text, findings)
+    out.append(el('div', 'cx-try-sub', 'Redacted, the chat would get:'), el('pre', 'cx-pre', redacted))
   }
   let t: ReturnType<typeof setTimeout> | undefined
   box.addEventListener('input', () => {

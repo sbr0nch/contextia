@@ -49,8 +49,8 @@ export const CONFIDENTIAL_THRESHOLD = 50
 export interface Classification {
   /** 0 to 100. */
   score: number
-  /** The words that made the score, each once, with the points it gave. */
-  terms: Array<{ term: string; points: number; stamp: boolean }>
+  /** The words that made the score, each once, with the points it gave and where it was found. */
+  terms: Array<{ term: string; points: number; stamp: boolean; start: number; end: number }>
 }
 
 const builtIn = compileDictionary(CONFIDENTIAL_TERMS.map((t) => ({ term: t.term, category: 'CONFIDENTIAL', fuzzy: false })), { anyCase: true })
@@ -86,7 +86,7 @@ export function classify(text: string, own: readonly ConfidentialTerm[] = [], op
     const ownWeight = new Map(own.map((t) => [t.term, t.weight]))
     lists.push([compileDictionary(own.map((t) => ({ term: t.term, category: 'CONFIDENTIAL', fuzzy: false })), { anyCase: true }), (t) => ownWeight.get(t)!])
   }
-  const best = new Map<string, { points: number; stamp: boolean }>()
+  const best = new Map<string, { points: number; stamp: boolean; start: number; end: number }>()
   for (const [dict, weight] of lists) {
     for (const m of dictionaryMatches(text, dict)) {
       // a word in a question is asked about, not marked
@@ -95,7 +95,7 @@ export function classify(text: string, own: readonly ConfidentialTerm[] = [], op
       const stamp = isStamp(text, m.start, m.end)
       const points = base < PHRASE && stamp ? Math.round(base * 1.5) : base
       const prev = best.get(m.entry.term)
-      if (!prev || points > prev.points) best.set(m.entry.term, { points, stamp })
+      if (!prev || points > prev.points) best.set(m.entry.term, { points, stamp, start: m.start, end: m.end })
     }
   }
   const terms = [...best].map(([term, v]) => ({ term, ...v })).sort((a, b) => b.points - a.points)

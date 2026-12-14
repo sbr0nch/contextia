@@ -292,6 +292,7 @@ describe('managed schema', () => {
       mode: 'warn', enabledDetectors: [], personalData: true, severityOverrides: {},
       allowlist: { values: [], patterns: [] }, redactlist: { values: [], patterns: [] },
       userAllowlist: true, signature: true, localStatsUrl: 'http://127.0.0.1:8787/x', extraSites: [],
+      pseudonyms: true, dictionary: [], confidential: true, confidentialTerms: [],
     }
     expect(Object.keys(readPolicy(full)).sort()).toEqual(Object.keys(schema.properties).sort())
     expect(schema.properties.mode.enum).toEqual(['warn', 'auto-redact', 'block', 'off'])

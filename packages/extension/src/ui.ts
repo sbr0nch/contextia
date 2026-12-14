@@ -6,6 +6,7 @@ import { FILE_CAP, formatSize, secretsPhrase, type Choice } from './file-plan.js
 import { mask } from './mask.js'
 import { markNode } from './brand.js'
 import { alignSpan } from './align.js'
+import { redactable } from './redactable.js'
 
 export interface UIHandlers {
   onRedactAll: () => void
@@ -466,7 +467,8 @@ export class Hud {
       lbl.append(el('span', `cx-sev ${f.severity}`), el('span', 'cx-name', f.label))
       const redact = el('button', 'cx-mini', 'Redact') as HTMLButtonElement
       redact.addEventListener('click', () => this.handlers.onRedactOne(f))
-      top.append(lbl, redact)
+      top.append(lbl)
+      if (redactable(f)) top.append(redact)
       const act = el('div', 'cx-row-act')
       const once = el('button', 'cx-ghost', 'Allow once') as HTMLButtonElement
       once.addEventListener('click', () => this.handlers.onAllowOnce(f))
@@ -515,7 +517,7 @@ export class Hud {
       this.handlers.onAllowOnce(f)
       this.hideTip()
     })
-    act.append(redact)
+    if (redactable(f)) act.append(redact)
     if (this.handlers.canAllow?.() !== false) act.append(allow)
     this.tooltip.append(head, el('div', 'cx-tip-prev', mask(f.match)), el('div', 'cx-tip-why', f.rationale), act)
 
