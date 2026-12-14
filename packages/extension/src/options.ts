@@ -1,7 +1,8 @@
-import { detectors, PERSONAL_DATA, parseDictionaryCsv, categoryOf, type Finding } from '@sbr0nch/contextia-engine'
+import { detectors, PERSONAL_DATA, parseDictionaryCsv, categoryOf, termKey, MAX_ENTRIES, type DictionaryEntry, type Finding } from '@sbr0nch/contextia-engine'
 import {
   getSettings,
   setSettings,
+  addToList,
   getPolicy,
   applyPolicy,
   POLICY_KEY,
@@ -67,6 +68,26 @@ async function persist(next: Partial<Settings>): Promise<void> {
   settings = { ...settings, ...next }
   shown = applyPolicy(settings, policy)
   await setSettings(settings)
+}
+
+// The list in Options: one line a name, the newest first. A long imported file is counted, not shown.
+const LIST_SHOWN = 300
+const KIND_NAME: Record<string, string> = { PERSON: 'person', COMPANY: 'company', TERM: 'name' }
+const kindName = (category: string): string => KIND_NAME[category] ?? category.toLowerCase()
+
+/** A name with the shorter ways of writing it that share its placeholder ("Keller" for "Anna Keller"). */
+function groupsOf(list: readonly DictionaryEntry[]): Array<{ key: string; term: string; category: string; also: string[] }> {
+  const groups = new Map<string, { key: string; term: string; category: string; also: string[] }>()
+  for (const e of list) {
+    const key = termKey(e.entity ?? e.term)
+    const g = groups.get(key)
+    if (g) {
+      if (e.entity !== undefined) g.also.push(e.term)
+      continue
+    }
+    groups.set(key, { key, term: e.entity ?? e.term, category: e.category, also: e.entity !== undefined ? [e.term] : [] })
+  }
+  return [...groups.values()].reverse()
 }
 
 const LOCK_TEXT = 'Set by your organization'
@@ -321,13 +342,31 @@ function renderPseudonyms(app: HTMLElement): void {
     el(
       'div',
       'cx-line-s',
-      'A CSV with one name per line: name;category;fuzzy (category and fuzzy are optional). “Müller AG” also finds MUELLER AG; with fuzzy, a typo or a missing letter too. The file is read in this browser and kept in its storage.',
+      'A CSV with one name per line: name;category;fuzzy (category and fuzzy are optional). “Müller AG” also finds MUELLER AG; with fuzzy, a typo or a missing letter too. A suggested name you add with “Add to my list” in a chat comes here too. Importing adds to the list. It is all kept in this browser’s storage.',
     ),
   )
   const status = el('div', 'cx-muted')
+  const names = el('div', 'cx-log cx-names')
   const paintList = () => {
-    const n = settings.dictionary.length
-    status.textContent = n === 0 ? 'No list yet.' : `${n} name${n === 1 ? '' : 's'} in your list.`
+    const groups = groupsOf(settings.dictionary)
+    const n = groups.length
+    status.textContent = n === 0 ? 'No list yet.' : `${n} name${n === 1 ? '' : 's'} in your list, the newest first.`
+    names.replaceChildren()
+    names.hidden = n === 0
+    for (const g of groups.slice(0, LIST_SHOWN)) {
+      const row = el('div', 'cx-row')
+      const text = el('div')
+      text.append(el('span', 'cx-name', g.term), el('span', 'cx-muted', ` ${kindName(g.category)}${g.also.length ? `, also ${g.also.map((a) => `“${a}”`).join(', ')}` : ''}`))
+      const remove = el('button', '', 'Remove') as HTMLButtonElement
+      remove.setAttribute('aria-label', `Remove ${g.term}`)
+      remove.addEventListener('click', async () => {
+        await persist({ dictionary: settings.dictionary.filter((e) => termKey(e.entity ?? e.term) !== g.key) })
+        paintList()
+      })
+      row.append(text, remove)
+      names.append(row)
+    }
+    if (n > LIST_SHOWN) names.append(el('div', 'cx-muted', `and ${n - LIST_SHOWN} more, from the file you imported`))
   }
   paintList()
   const problems = el('div', 'cx-muted')
@@ -340,8 +379,10 @@ function renderPseudonyms(app: HTMLElement): void {
     file.value = ''
     if (!f) return
     const { entries, errors } = parseDictionaryCsv(await f.text())
-    await persist({ dictionary: entries })
+    const { list: next, full } = addToList(settings.dictionary, entries)
+    await persist({ dictionary: next })
     paintList()
+    if (full > 0) errors.push(`${full} name${full === 1 ? '' : 's'} left out: the list holds ${MAX_ENTRIES}`)
     problems.textContent = errors.length ? `${errors.length} line${errors.length === 1 ? '' : 's'} left out: ${errors.slice(0, 3).join('; ')}${errors.length > 3 ? '…' : ''}` : ''
   })
   const pick = el('button', 'cx-primary', 'Import CSV…') as HTMLButtonElement
@@ -354,7 +395,7 @@ function renderPseudonyms(app: HTMLElement): void {
   })
   const actions = el('div', 'cx-actions')
   actions.append(pick, clear, file)
-  list.append(status, problems, actions)
+  list.append(status, names, problems, actions)
   if (policy.dictionary?.length) list.append(lockNote(`Your organization adds ${policy.dictionary.length} more`))
   c.append(list)
 
@@ -390,7 +431,7 @@ function renderPseudonyms(app: HTMLElement): void {
     el(
       'p',
       'cx-muted',
-      'This is pseudonymization, not anonymization. Contextia replaces values with a fixed format (e-mail, phone, IBAN, AHV, card number, address, keys) and the names in your list. With Personal data on, words that are almost certainly names (after Herr, Frau, Monsieur, Signora, in a greeting or a signature) are suggested in the panel and replaced when you accept them. A name it missed: select it in the message, right-click and choose “Contextia: replace with a placeholder”. The words around a placeholder can still say who it is. Pseudonymized data is still personal data under the Swiss FADP and the GDPR.',
+      'This is pseudonymization, not anonymization. Contextia replaces values with a fixed format (e-mail, phone, IBAN, AHV, card number, address, keys) and the names in your list. With Personal data on, words that are almost certainly names (after Herr, Frau, Monsieur, Signora, in a greeting or a signature) are suggested in the panel and replaced when you accept them; “Add to my list” keeps one for every chat. A name it missed: select it in the message, right-click and choose “Contextia: replace with a placeholder”. The words around a placeholder can still say who it is. Pseudonymized data is still personal data under the Swiss FADP and the GDPR.',
     ),
   )
   app.append(c)

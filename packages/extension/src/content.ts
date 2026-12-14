@@ -39,6 +39,7 @@ import {
   readPolicy,
   toEngineConfig,
   setSettings,
+  addToList,
   appendLog,
   bumpStats,
   logEntryFor,
@@ -95,6 +96,7 @@ async function init(): Promise<void> {
       notNames.add(h.key)
       scan()
     },
+    onKeepName: (h) => keepName(h),
   })
   if (settings.mode !== 'off') {
     hud.mount()
@@ -231,6 +233,30 @@ function acceptNames(accepted: readonly NameHint[]): void {
     }
   }
   termsVersion++
+  replaceAccepted(accepted)
+}
+
+/**
+ * "Add to my list": the name goes into the person's own list, kept in this browser's storage
+ * like a list imported in Options, so it is replaced in every chat from now on. Replaced here now.
+ */
+function keepName(h: NameHint): void {
+  if (!composer) return
+  const { list, added, full } = addToList(own.dictionary, hintEntries(h))
+  if (full > 0 && added === 0) {
+    hud.notice('Your list is full. Remove names in Contextia’s settings, then add this one.', 'info')
+    return
+  }
+  own = { ...own, dictionary: list }
+  settings = applyPolicy(own, policy)
+  void setSettings(own)
+  replaceAccepted([h])
+  hud.notice(`“${h.term}” is in your list now and is replaced in every chat. You can remove it in Contextia’s settings.`, 'info')
+}
+
+/** Replace the places accepted names are written in the message, now that the list knows them. */
+function replaceAccepted(accepted: readonly NameHint[]): void {
+  if (!composer) return
   const text = composer.getText()
   const keys = new Set(accepted.map((h) => h.key))
   const names = scanText(text).filter((f) => f.type === 'dictionary' && f.entity !== undefined && keys.has(f.entity))

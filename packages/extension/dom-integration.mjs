@@ -1097,6 +1097,46 @@ async function restoreCases(ctx, sw) {
   check((await text(pg)).endsWith('Kopie an [PERSON_1].'), 'names: an accepted name stays replaced in the rest of the tab', await text(pg))
   await pg.close()
 
+  // "Add to my list": replaced now, kept in the person's list, so a new tab replaces it too
+  pg = await open({ mode: 'auto-redact', enabledDetectors: [...PERSONAL_DATA] }, EDIT)
+  await pg.keyboard.insertText('Grüezi Frau Keller. Freundliche Grüsse Anna Keller')
+  await pg.waitForTimeout(800)
+  await openPanel(pg)
+  await pg.waitForTimeout(150)
+  await clickHud(pg, 'Add to my list', 'Anna Keller')
+  await pg.waitForTimeout(800)
+  const kept = await text(pg)
+  const saved = await sw.evaluate(() => chrome.storage.local.get('settings').then((r) => r.settings.dictionary.map((e) => `${e.term}${e.entity ? `>${e.entity}` : ''}`).join(' | ')))
+  await pg.close()
+  pg = await ctx.newPage()
+  await pg.route('**/*', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: restorePage(EDIT) }))
+  await pg.goto('https://claude.ai/', { waitUntil: 'domcontentloaded' })
+  await pg.waitForTimeout(700)
+  await pg.click('#t')
+  await pg.keyboard.insertText('Bitte Anna Keller anrufen, Herr Keller weiss Bescheid.')
+  await pg.waitForTimeout(800)
+  const later = await text(pg)
+  check(
+    kept === 'Grüezi Frau [PERSON_1]. Freundliche Grüsse [PERSON_1]' && saved === 'Anna Keller | Keller>Anna Keller' && later === 'Bitte [PERSON_1] anrufen, Herr [PERSON_1] weiss Bescheid.',
+    'names: Add to my list replaces it now and in a new tab',
+    `${kept} / ${saved} / ${later}`,
+  )
+  await pg.close()
+  const options = await ctx.newPage()
+  await options.goto(`chrome-extension://${new URL(sw.url()).host}/options.html`)
+  await options.waitForTimeout(600)
+  const inList = await options.locator('.cx-names .cx-row').allInnerTexts()
+  await options.getByRole('button', { name: 'Remove Anna Keller' }).click()
+  await options.waitForTimeout(300)
+  const gone = await sw.evaluate(() => chrome.storage.local.get('settings').then((r) => r.settings.dictionary.length))
+  const status = await options.getByText(/^No list yet/).count()
+  check(
+    inList.length === 1 && /Anna Keller\s+person, also “Keller”/.test(inList[0]) && gone === 0 && status === 1,
+    'names: Options lists the name with its short form, and Remove takes both away',
+    `${inList.join(' / ')} / ${gone}`,
+  )
+  await options.close()
+
   // personal data off: no names suggested
   pg = await open({ mode: 'warn' }, EDIT)
   await pg.keyboard.insertText('Grüezi Frau Keller')

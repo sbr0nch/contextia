@@ -1,4 +1,4 @@
-import { detectors, PERSONAL_DATA, cleanCategory, MAX_ENTRIES, type Config, type Severity, type Finding, type DictionaryEntry } from '@sbr0nch/contextia-engine'
+import { detectors, PERSONAL_DATA, cleanCategory, MAX_ENTRIES, termKey, type Config, type Severity, type Finding, type DictionaryEntry } from '@sbr0nch/contextia-engine'
 import { api } from './api.js'
 import { isLoopbackUrl } from './reporter.js'
 
@@ -161,6 +161,22 @@ export function readDictionary(v: unknown): DictionaryEntry[] | undefined {
     })
   }
   return out
+}
+
+/**
+ * The person's list with more names added at the end: a name already in it (written the same way,
+ * in capitals or not) is not added twice, and the list stops at MAX_ENTRIES.
+ */
+export function addToList(list: readonly DictionaryEntry[], more: readonly DictionaryEntry[]): { list: DictionaryEntry[]; added: number; full: number } {
+  const have = new Set(list.map((e) => termKey(e.term)))
+  const fresh = more.filter((e) => {
+    const key = termKey(e.term)
+    if (key === '' || have.has(key)) return false
+    have.add(key)
+    return true
+  })
+  const room = Math.max(0, MAX_ENTRIES - list.length)
+  return { list: [...list, ...fresh.slice(0, room)], added: Math.min(room, fresh.length), full: Math.max(0, fresh.length - room) }
 }
 
 /**

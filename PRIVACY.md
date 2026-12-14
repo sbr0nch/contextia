@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 2026-12-11**
+**Last updated: 2026-12-14**
 
 Contextia detects secrets in text before you send it to an AI chat assistant or a
 coding agent: a browser extension, a command-line tool with a local proxy, and hooks
@@ -60,8 +60,9 @@ tab is closed or reloaded. "Forget them now" in the popup clears it sooner.
 With personal data on, the extension also suggests words in your message that
 look like names (after Herr, Frau, Monsieur or Signora, in a greeting or a
 signature). It finds them with rules in your browser; nothing is sent to find
-them. The names you accept, and the ones you mark "Not a name", are kept in the
-same tab's memory, and go with it.
+them. The names you accept with Replace, and the ones you mark "Not a name",
+are kept in the same tab's memory, and go with it. A name you add with "Add to
+my list" is kept with your list of names, below, until you remove it.
 
 ## What Contextia stores
 
@@ -75,9 +76,10 @@ synced. It consists of:
   detector type, the severity, and the action taken (flagged / redacted / allowed
   / blocked). **The matched secret value itself is never stored.**
 - **Aggregate counters**: e.g. how many secrets were caught.
-- **Your list of names**, if you import one (customers, projects, people to
-  replace with placeholders), and the words of your own that mark a confidential
-  text. They are kept with your settings.
+- **Your list of names**, if you import one or add names to it from a chat
+  (customers, projects, people to replace with placeholders), and the words of
+  your own that mark a confidential text. They are kept with your settings. The
+  options page lists the names, each with a Remove button.
 - **A copy of your organization's policy**, if your browser is managed and the
   administrator set one for Contextia, so the settings it fixes apply at once.
 

@@ -54,7 +54,13 @@ const check = (name, found) => {
 }
 
 try {
-  await sw.evaluate(() => chrome.storage.local.set({ settings: { mode: 'block' } }))
+  // a list of names, so Options shows it with its Remove buttons
+  const dictionary = [
+    { term: 'Anna Keller', category: 'PERSON', fuzzy: true },
+    { term: 'Keller', category: 'PERSON', fuzzy: false, entity: 'Anna Keller' },
+    { term: 'Brunner Logistik AG', category: 'COMPANY', fuzzy: true },
+  ]
+  await sw.evaluate((dictionary) => chrome.storage.local.set({ settings: { mode: 'block', dictionary } }), dictionary)
   for (const scheme of SCHEMES) {
     for (const width of WIDTHS) {
       for (const file of PAGES) {
