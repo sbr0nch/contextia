@@ -1,7 +1,7 @@
 // Sends a release to the Chrome Web Store and to Firefox Add-ons (AMO).
 //
 //   node scripts/stores.mjs check                 # are the keys there, and do they work? changes nothing
-//   node scripts/stores.mjs publish 2.6.0 out     # out/ holds the release files of that version
+//   node scripts/stores.mjs publish 2.7.0 out     # out/ holds the release files of that version
 //
 // Keys, from the environment (repository secrets in release.yml; RELEASING.md says how to make
 // them). A store whose keys are missing is skipped with a notice, so a release without them

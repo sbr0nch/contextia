@@ -21,6 +21,8 @@ export interface UIHandlers {
   onAcceptNames?: (hints: NameHint[]) => void
   /** A suggested name is not a name: not suggested again in this tab. */
   onNotAName?: (hint: NameHint) => void
+  /** Replace a suggested name now and in every chat: it goes into the person's list. */
+  onKeepName?: (hint: NameHint) => void
   /** False when an administrator's policy takes the allow buttons away. */
   canAllow?: () => boolean
 }
@@ -608,8 +610,12 @@ export class Hud {
       const no = el('button', 'cx-ghost', 'Not a name') as HTMLButtonElement
       no.setAttribute('aria-label', `Not a name: ${h.term}`)
       no.addEventListener('click', () => this.handlers.onNotAName?.(h))
+      const keep = el('button', 'cx-ghost', 'Add to my list') as HTMLButtonElement
+      keep.setAttribute('aria-label', `Add to my list: ${h.term}`)
+      keep.title = 'Replaced now and in every chat. Your list is in Contextia’s settings.'
+      keep.addEventListener('click', () => this.handlers.onKeepName?.(h))
       const act = el('div', 'cx-row-act')
-      act.append(no)
+      act.append(keep, no)
       const kind = h.category === 'COMPANY' ? 'Company' : 'Person'
       row.append(top, el('div', 'cx-also', h.variants.length ? `${kind}, also written ${h.variants.map((v) => `“${v}”`).join(', ')}` : kind), act)
       this.popover.append(row)

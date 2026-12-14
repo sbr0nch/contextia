@@ -10,8 +10,10 @@ import {
   bumpStats,
   clearAll,
   logEntryFor,
+  addToList,
   type LogEntry,
 } from '../src/storage.js'
+import { MAX_ENTRIES } from '@sbr0nch/contextia-engine'
 
 const logEntry = (over: Partial<LogEntry> = {}): LogEntry => ({
   ts: 1,
@@ -165,5 +167,30 @@ describe('defaults and stored shape', () => {
   it('does not write when there is nothing to append', async () => {
     await appendLog([])
     expect(await chrome.storage.local.get(null)).toEqual({})
+  })
+})
+
+describe('addToList', () => {
+  const anna = { term: 'Anna Keller', category: 'PERSON', fuzzy: true }
+  const keller = { term: 'Keller', category: 'PERSON', fuzzy: false, entity: 'Anna Keller' }
+
+  it('adds new names at the end and keeps what the variants stand for', () => {
+    const r = addToList([{ term: 'Brunner AG', category: 'COMPANY', fuzzy: false }], [anna, keller])
+    expect(r).toEqual({ list: [{ term: 'Brunner AG', category: 'COMPANY', fuzzy: false }, anna, keller], added: 2, full: 0 })
+  })
+
+  it('does not add a name twice, however it is capitalised', () => {
+    const r = addToList([anna], [{ term: 'ANNA  keller', category: 'TERM', fuzzy: false }, keller, { ...keller }])
+    expect(r.list).toEqual([anna, keller])
+    expect(r.added).toBe(1)
+  })
+
+  it('leaves out what has no letters, and stops at the size of a list', () => {
+    expect(addToList([], [{ term: '--', category: 'TERM', fuzzy: false }]).added).toBe(0)
+    const full = Array.from({ length: MAX_ENTRIES - 1 }, (_, i) => ({ term: `Name ${i}`, category: 'TERM', fuzzy: false }))
+    const r = addToList(full, [anna, keller])
+    expect(r.list).toHaveLength(MAX_ENTRIES)
+    expect(r.list.at(-1)).toEqual(anna)
+    expect([r.added, r.full]).toEqual([1, 1])
   })
 })

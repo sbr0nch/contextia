@@ -55,7 +55,10 @@ default. Replacement happens when you press Redact, or by itself in Auto-redact 
 ## Your list of names
 
 Customers, projects and people that no format can recognise go in a CSV file, imported under
-**Pseudonymization → Import CSV**. The file is read in the browser and kept in its storage.
+**Pseudonymization → Import CSV**. The file is read in the browser and kept in its storage. A
+suggested name you add with **Add to my list** in a chat (below) goes into the same list.
+Importing adds to the list; the options page shows the names, newest first, each with
+**Remove**, and **Clear list** empties it.
 
 ```
 name;category;match
@@ -112,7 +115,9 @@ The Contextia panel (the badge at the bottom right) shows what it found in the m
 - **Possible names**: with Personal data on, the panel lists words that are almost certainly
   names, found by rules (below), and underlines them with a dashed line. Nothing is replaced until
   you say so: **Replace** (or **Replace all**) and the name, and the other ways the message writes
-  it, get one placeholder; **Not a name** and it is not suggested again in this tab.
+  it, get one placeholder in this tab; **Add to my list** does the same and keeps the name in your
+  list, so every chat replaces it from then on; **Not a name** and it is not suggested again in
+  this tab.
 - **Something it missed**: select the name, right-click and choose **Contextia: replace with a
   placeholder**, then *A person*, *A company* or *Something else*. From then on the name is
   replaced like one in your list (`[PERSON_1]`, `[COMPANY_1]`, `[TERM_1]`), also written in

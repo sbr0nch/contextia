@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.7.0
+
+- Extension: "Add to my list" next to a suggested name. The name is replaced now and kept in
+  your list of names, so every chat replaces it from then on; a shorter way of writing it
+  ("Keller" for "Anna Keller") keeps the same placeholder. The list stays in the browser's
+  storage, like an imported CSV.
+- Extension: the options page shows your list, newest first, with Remove for each name.
+  Importing a CSV now adds to the list instead of replacing it; Clear list empties it.
+
 ## v2.6.0
 
 - Engine: Swiss and DACH personal data. `swiss_ahv` (AHV/AVS numbers, with the EAN-13 check
