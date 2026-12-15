@@ -66,7 +66,7 @@ environment lookups, hashes, digests, ids, public keys and a masked key in an er
 - An Ethereum private key pasted bare: 64 hex digits, the same shape as a transaction hash. With
   "private key" next to it, it is caught.
 
-Until 2.7.1 two more were missed: an Azure AD client secret pasted bare (its `Q~` shape is now
+Until 2.8.0 two more were missed: an Azure AD client secret pasted bare (its `Q~` shape is now
 reported anywhere when the value is random) and a JWT on its own (its detector is now on by
 default, and leaves out tokens that have expired, Supabase's public anon key and strings that
 only look like a JWT).

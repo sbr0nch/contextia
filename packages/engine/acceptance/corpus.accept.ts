@@ -38,7 +38,7 @@ const REQUIRED_CRITICAL = [
   'stripe_webhook_secret',
 ]
 
-// JWT: on by default since 2.7.1, but a warning, not a critical (too many public and sample
+// JWT: on by default since 2.8.0, but a warning, not a critical (too many public and sample
 // tokens to call every one a credential; expired ones and Supabase's anon key are left out).
 const REQUIRED_WARNING_ON = ['jwt']
 

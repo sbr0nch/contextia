@@ -75,6 +75,8 @@ so treat it as a guardrail, not proof that a paste is clean.
 • Identity and social-security numbers from Austria, the Netherlands, Belgium, Poland, Sweden,
   Finland, Norway, Ireland and Portugal, German identity cards and passports, and UK NHS numbers,
   with Personal data on.
+• A JWT pasted on its own (most often a live session token) and an Azure AD client secret
+  without its name next to it are caught by default.
 
 In 2.7:
 

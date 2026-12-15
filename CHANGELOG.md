@@ -13,6 +13,14 @@
   programs save with the file is replaced with a blank one. Files up to 50 MB are checked.
   Nothing is uploaded: the file is unpacked in the browser.
 - Extension: a file whose redacted copy cannot be made is not attached, and the panel says so.
+- Engine: a JWT on its own is reported by default (as a warning). One pasted into a chat is most
+  often a live session or API token. Left out: a token that has expired, Supabase's anon key,
+  which is public by design, and strings that only look like a JWT (no JSON inside).
+- Engine: an Azure AD (Entra ID) client secret is reported without its name next to it, when its
+  `Q~` shape holds a random value. Before, it needed `client_secret`, `azure` or similar nearby.
+- Engine: with personal data on, the part before the @ of a link's host
+  (`https://KEY@o1.ingest.sentry.io`, `postgres://user:pass@host`) is no longer reported as an
+  email address. An address later in a link (`?to=anna@example.com`) still is.
 - Engine: 11 more national ID numbers, each with its check digit verified (a German ID card
   number when it is written with one, as on the card's machine-readable line): Austria's social
   insurance number, the Dutch BSN, the Belgian national register number, the Polish PESEL, the
@@ -22,22 +30,10 @@
   card are found anywhere. All are off by default and part of the personal-data switch. The
   check digits agree with python-stdnum on 1,200 numbers (all but the German ID card, which it
   does not have), and nothing is reported in about 100 MB of third-party source code.
-- Store listing: the description says what the extension does with personal data and files,
-  in the five languages.
-- The benchmark numbers are unchanged: 119 of 122 secrets by default, one false alarm.
-
-## v2.7.1
-
-- Engine: a JWT on its own is reported by default (as a warning). One pasted into a chat is most
-  often a live session or API token. Left out: a token that has expired, Supabase's anon key,
-  which is public by design, and strings that only look like a JWT (no JSON inside).
-- Engine: an Azure AD (Entra ID) client secret is reported without its name next to it, when its
-  `Q~` shape holds a random value. Before, it needed `client_secret`, `azure` or similar nearby.
-- Engine: with personal data on, the part before the @ of a link's host
-  (`https://KEY@o1.ingest.sentry.io`, `postgres://user:pass@host`) is no longer reported as an
-  email address. An address later in a link (`?to=anna@example.com`) still is.
 - Default detectors catch 119 of the 122 secrets in the benchmark, up from 117, with the same one
   false alarm ([docs/COMPARISON.md](docs/COMPARISON.md)).
+- Store listing: the description says what the extension does with personal data and files,
+  in the five languages.
 
 ## v2.7.0
 
