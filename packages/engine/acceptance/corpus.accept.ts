@@ -38,10 +38,12 @@ const REQUIRED_CRITICAL = [
   'stripe_webhook_secret',
 ]
 
-// Warning detectors: implemented but off by default. JWT is a warning,
-// not a critical (too many public/expired sample tokens to call it a credential).
+// JWT: on by default since 2.7.1, but a warning, not a critical (too many public and sample
+// tokens to call every one a credential; expired ones and Supabase's anon key are left out).
+const REQUIRED_WARNING_ON = ['jwt']
+
+// Warning detectors: implemented but off by default.
 const REQUIRED_WARNING = [
-  'jwt',
   'generic_high_entropy',
   'internal_hostname',
   'private_ip',
@@ -64,6 +66,7 @@ function findsOwnType(d: Detector, text: string): boolean {
 describe('roster: every required detector exists with fixtures', () => {
   for (const [ids, severity, defaultEnabled] of [
     [REQUIRED_CRITICAL, 'critical', true],
+    [REQUIRED_WARNING_ON, 'warning', true],
     [REQUIRED_WARNING, 'warning', false],
   ] as const) {
     for (const id of ids) {

@@ -41,9 +41,9 @@ interface Spec {
   rationale?: string
   /**
    * Reported anywhere. `hint` is text every match holds: a text without it (most texts) skips
-   * the scan.
+   * the scan. `check`, when given, must also pass.
    */
-  always?: { re: RegExp; hint: string }
+  always?: { re: RegExp; hint: string; check?: (value: string) => boolean }
   /** Reported only when `names` matches within NAMED_BEFORE characters before it or NAMED_AFTER after it. */
   token: RegExp
   names: RegExp
@@ -62,7 +62,10 @@ function vendor(spec: Spec): Detector {
     scan(text) {
       const out: RawMatch[] = []
       if (spec.always !== undefined && text.includes(spec.always.hint)) {
-        for (const m of text.matchAll(spec.always.re)) out.push({ start: m.index!, end: m.index! + m[0].length, match: m[0] })
+        for (const m of text.matchAll(spec.always.re)) {
+          if (spec.always.check !== undefined && !spec.always.check(m[0])) continue
+          out.push({ start: m.index!, end: m.index! + m[0].length, match: m[0] })
+        }
       }
       const always = out.slice()
       // a text that never names the vendor cannot hold a named token: skip the token scan
@@ -85,15 +88,28 @@ function vendor(spec: Spec): Detector {
 const rep = (s: string, n: number): string => s.repeat(n)
 const MIXED40 = rep('Zk3pQ9wLx7', 4)
 
-// Azure AD (Entra ID) client secrets: three characters, a digit, `Q~`, then 31 to 34 more.
+// Azure AD (Entra ID) client secrets: three characters, a digit, `Q~`, then 31 to 34 more. No
+// other string has a digit and `Q~` there, so a random-looking one is reported with no name near
+// it; one that is not random (`abc8Q~aaaa...`) is reported only next to a name.
+const AZURE_AD_SECRET = /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~-])/g
+const randomTail = (v: string): boolean => {
+  const tail = v.slice(v.indexOf('Q~') + 2)
+  return /[a-z]/.test(tail) && /[A-Z]/.test(tail) && /\d/.test(tail) && new Set(tail).size >= 12
+}
 export const azureAdClientSecret = vendor({
   id: 'azure_ad_client_secret',
   label: 'Azure AD (Entra ID) client secret',
-  token: /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~-])/g,
+  always: { re: AZURE_AD_SECRET, hint: 'Q~', check: randomTail },
+  token: AZURE_AD_SECRET,
   names: /client[ _.-]?secret|azure|entra|\baad\b|tenant|app[ _.-]?registration|\bmsal\b/i,
   fixtures: {
-    positives: [`AZURE_CLIENT_SECRET=abc8Q~${rep('Zk3p.Q9wL_', 3)}x7R`, `client secret: x.Y7Q~${rep('Zk3pQ9wLx7', 3)}a`],
-    negatives: [`abc8Q~${rep('Zk3pQ9wLx7', 3)}x7Rt`, `AZURE_CLIENT_SECRET=abc8Q~short`, 'a client secret is required'],
+    positives: [
+      `AZURE_CLIENT_SECRET=abc8Q~${rep('Zk3p.Q9wL_', 3)}x7R`,
+      `client secret: x.Y7Q~${rep('Zk3pQ9wLx7', 3)}a`,
+      `abc8Q~${rep('Zk3pQ9wLx7', 3)}x7Rt`,
+      `AZURE_CLIENT_SECRET=abc8Q~${'a'.repeat(34)}`,
+    ],
+    negatives: [`AZURE_CLIENT_SECRET=abc8Q~short`, 'a client secret is required', `abc8Q~${'a'.repeat(34)}`, `C:\\PROGRA~1\\Microsoft`],
   },
 })
 
