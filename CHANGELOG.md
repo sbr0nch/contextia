@@ -1,7 +1,18 @@
 # Changelog
 
-## v2.7.1
+## v2.8.0
 
+- Extension: Word, Excel and PowerPoint attachments (.docx, .xlsx, .pptx and their template and
+  macro kin) and OpenDocument ones (.odt, .ods, .odp) are checked like a text file. Read: the
+  paragraphs, headers and footers, footnotes, comments and their authors, tracked deletions,
+  field codes, text boxes, slide notes, a workbook's text cells, chart labels, the document's
+  properties and the targets of links. Not read: numbers stored as numbers in a workbook, text
+  inside images, and files embedded in the document. In Auto-redact, or with "Attach a redacted
+  copy", the copy is the same kind of file with placeholders where the values were; everything
+  else in it (images, styles, fonts) is copied as it was, and the picture of the first page some
+  programs save with the file is replaced with a blank one. Files up to 50 MB are checked.
+  Nothing is uploaded: the file is unpacked in the browser.
+- Extension: a file whose redacted copy cannot be made is not attached, and the panel says so.
 - Engine: a JWT on its own is reported by default (as a warning). One pasted into a chat is most
   often a live session or API token. Left out: a token that has expired, Supabase's anon key,
   which is public by design, and strings that only look like a JWT (no JSON inside).
@@ -10,8 +21,19 @@
 - Engine: with personal data on, the part before the @ of a link's host
   (`https://KEY@o1.ingest.sentry.io`, `postgres://user:pass@host`) is no longer reported as an
   email address. An address later in a link (`?to=anna@example.com`) still is.
+- Engine: 11 more national ID numbers, each with its check digit verified (a German ID card
+  number when it is written with one, as on the card's machine-readable line): Austria's social
+  insurance number, the Dutch BSN, the Belgian national register number, the Polish PESEL, the
+  Swedish personnummer, the Finnish HETU, the Norwegian fødselsnummer and D-number, the Irish
+  PPS number, the NHS number, the German ID card number and the Portuguese NIF. Most need their
+  name nearby ("BSN", "PESEL", "NHS number"); the HETU and the Belgian number as printed on the
+  card are found anywhere. All are off by default and part of the personal-data switch. The
+  check digits agree with python-stdnum on 1,200 numbers (all but the German ID card, which it
+  does not have), and nothing is reported in about 100 MB of third-party source code.
 - Default detectors catch 119 of the 122 secrets in the benchmark, up from 117, with the same one
   false alarm ([docs/COMPARISON.md](docs/COMPARISON.md)).
+- Store listing: the description says what the extension does with personal data and files,
+  in the five languages.
 
 ## v2.7.0
 

@@ -24,7 +24,7 @@ that file. Numbers are averages over the ten runs.
 "Contextia" is the default set of detectors, what the extension, the proxy and `contextia scan`
 use out of the box. "Every detector" adds the ones that are off by default: personal data,
 private IP addresses and internal host names, crypto addresses and the generic high-entropy
-detector. The Contextia columns were measured with 2.7.1; gitleaks and TruffleHog on the same
+detector. The Contextia columns were measured with 2.8.0; gitleaks and TruffleHog on the same
 corpus with the versions named.
 
 ## How to read it
@@ -66,7 +66,7 @@ environment lookups, hashes, digests, ids, public keys and a masked key in an er
 - An Ethereum private key pasted bare: 64 hex digits, the same shape as a transaction hash. With
   "private key" next to it, it is caught.
 
-Until 2.7.1 two more were missed: an Azure AD client secret pasted bare (its `Q~` shape is now
+Until 2.8.0 two more were missed: an Azure AD client secret pasted bare (its `Q~` shape is now
 reported anywhere when the value is random) and a JWT on its own (its detector is now on by
 default, and leaves out tokens that have expired, Supabase's public anon key and strings that
 only look like a JWT).

@@ -36,7 +36,7 @@ follow [VERIFY-WITH-WIRESHARK.md](VERIFY-WITH-WIRESHARK.md).
 | `[ADDRESS_n]` | street and house number, with the postcode and town that follow | street words (strasse, gasse, weg, Via, Rue…) and a number |
 | `[IP_n]` | IP addresses | IPv4 and IPv6 formats; a version number or an OID is not one |
 | `[URL_n]`, `[HOST_n]` | web addresses, internal host names (`.local`, `.corp`, `.intern`…) | the format |
-| `[TAX_ID_n]`, `[VAT_ID_n]`, `[ID_NUMBER_n]` | Italian, Spanish, French, German, UK, US and Indian identity and tax numbers | each country's format and check |
+| `[TAX_ID_n]`, `[VAT_ID_n]`, `[ID_NUMBER_n]` | identity, social-security and tax numbers from Italy, Spain, France, Germany (tax ID, identity card and passport), Austria, the Netherlands, Belgium, Poland, Sweden, Finland, Norway, Ireland, Portugal, the UK (National Insurance and NHS), the US and India | each country's format and check digit, checked against python-stdnum; most only next to the word that names them (BSN, PESEL, SVNR…) |
 | `[GITHUB_TOKEN_n]`, `[AWS_ACCESS_KEY_ID_n]`… | keys and tokens | the detector that found it |
 | `[CUSTOMER_n]`, `[PROJECT_n]`… | names in your own list | the list, see below |
 

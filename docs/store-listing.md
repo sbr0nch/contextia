@@ -7,7 +7,7 @@ consoles. Keep it honest. The same copy works for all three stores.
 Contextia: Secret guard for AI chats
 
 ## Summary (max 132 chars)
-Catch API keys, tokens, credentials before you paste them into ChatGPT or Claude. Local and on-device: nothing leaves your machine.
+Keeps keys, passwords and personal data out of AI chats, in what you type and the files you attach. All on your device.
 
 ## Category
 Developer Tools
@@ -19,32 +19,36 @@ Developer Tools
 > description", citing the roster of credential providers. Describe categories,
 > not brands. The full detector list belongs in the repository.
 
-Contextia is a local, privacy-first guard that flags secrets in the chat composer
-before they ever leave your machine.
+Contextia checks what you send to an AI chat before the site gets it: what you type, what
+you paste and the files you attach. All of it on your device.
 
-Developers paste code, logs and configs into AI chats every day, and attach
-.env files, logs and configs, and those often contain live API keys, tokens,
-private keys and connection strings. Contextia catches them at the moment of
-typing, pasting or attaching, entirely on your device.
-
-What it does:
-• Detects over 100 kinds of credential, covering cloud provider keys, source
-  control and package registry tokens, payment and messaging service keys, AI
-  provider keys, PEM private keys, .env secrets, database connection strings
-  and JWTs.
-• Optionally flags personal data as well: card numbers validated by checksum,
-  IBANs and national identifiers. Off unless you turn them on.
-• Explains why each match was flagged, so it is never a mystery.
-• Underlines the offending text and offers Redact, Allow once, Allow all, or
-  Allow this pattern always.
-• Checks text files you attach, drop or paste into a chat before the site gets
-  them, and can attach a redacted copy instead: same name, format and encoding,
-  only the secret values replaced. Images, PDFs and other binary files pass
-  untouched.
-• Lets you add your own values and regular expressions to always redact.
+What you see:
+• A key, a password or a token in your message is underlined as you type. Redact it, allow it
+  once, or allow it always.
+• Values replaced become placeholders that say what was there, [EMAIL_1], [IBAN_2], the same
+  placeholder for the same value, so the AI can still tell people apart. "Show what the AI gets"
+  before you send.
+• In the answer, point at a placeholder to see its value, and Ctrl+C copies the answer with your
+  values back in. The values are kept in the tab's memory only, never stored, and gone when you
+  close it.
+• Put a value back when you do want to send it.
+• Select a name, right-click, and replace it with a placeholder, or add it to your list so it is
+  found in every chat. The list can also come from a CSV file of customers and projects.
+• Attached files are read on your device: text files (.env, logs, configs, CSV) and Word, Excel,
+  PowerPoint and OpenDocument files. Attach a redacted copy (the same file, still a Word or Excel
+  file, with only the values replaced), attach it anyway, or leave it out. Images and PDFs are
+  not read.
 • Four modes: Warn, Auto-redact before sending, Block until resolved, or Off.
-• Keeps a local detections log and counters on your device. Never the secret
-  value itself.
+
+What it finds:
+• Over 100 kinds of credential: cloud provider keys, source control and package registry tokens,
+  payment and messaging service keys, AI provider keys, private keys, .env secrets, database
+  connection strings and JWTs. Each finding says why it was flagged.
+• With Personal data on: e-mail addresses, phone numbers, IBANs, card numbers, street addresses,
+  and identity, tax and social-security numbers from 17 European and other countries, each
+  checked by its check digit. Off unless you turn it on.
+• Your own values and patterns, always redacted.
+• Optionally, a text that marks itself confidential.
 
 Privacy by construction:
 • Nothing leaves your machine. No accounts, no servers, no telemetry, no third
@@ -63,7 +67,24 @@ Privacy by construction:
 Contextia is a safety net, not a guarantee: rule-based detection can miss things,
 so treat it as a guardrail, not proof that a paste is clean.
 
-## What's new in 2.4.2 (AMO "Release notes"; Edge "What's new")
+## What's new in 2.8.0 (AMO "Release notes"; Edge "What's new")
+
+• Word, Excel, PowerPoint and OpenDocument files you attach are checked too: their text, headers,
+  comments, notes and properties. The redacted copy is still a Word, Excel or PowerPoint file,
+  with only the values replaced.
+• Identity and social-security numbers from Austria, the Netherlands, Belgium, Poland, Sweden,
+  Finland, Norway, Ireland and Portugal, German identity cards and passports, and UK NHS numbers,
+  with Personal data on.
+• A JWT pasted on its own (most often a live session token) and an Azure AD client secret
+  without its name next to it are caught by default.
+
+In 2.7:
+
+• Right-click a selection to replace it with a placeholder, or to add it to your list for every
+  chat.
+• Names next to a title or a greeting are suggested, never replaced until you accept them.
+
+## What was new in 2.4.2
 
 • The extension's description is now in Italian, Spanish, German and French
   too.
@@ -124,9 +145,9 @@ holds it and offers to attach a redacted copy. The extension makes no network
 requests. Source: https://github.com/sbr0nch/contextia
 
 ## Single purpose (required field)
-Detect secrets in the AI chat composer, and in text files the user attaches to
-the chat, and let the user redact, allow, or block them before they are
-submitted. All processing is local to the device.
+Detect secrets and personal data in the AI chat composer, and in the files the
+user attaches to the chat, and let the user redact, allow, or block them before
+they are submitted. All processing is local to the device.
 
 ## Permission justifications (required)
 - storage: persist the user's settings, allow/redact lists, and a local detections
@@ -144,6 +165,10 @@ submitted. All processing is local to the device.
   m365.cloud.microsoft), the extension requests access to that one site and
   registers its own bundled content script there, the same one it runs on the
   built-in sites. Nothing is requested until the user adds a site; no remote code.
+- contextMenus: adds "Contextia: replace with a placeholder" to the right-click
+  menu when text is selected on the AI chat sites, so the user can replace a
+  name or add it to their list. The selection is handled in the page; nothing
+  is sent.
 - storage.managed (managed_schema.json): lets an organization's browser policy set
   the extension's settings. It reads the policy only; nothing is sent.
 

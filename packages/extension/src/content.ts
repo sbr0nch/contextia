@@ -17,6 +17,7 @@ import {
   placeholdersIn,
   previewFound,
   replaceFound,
+  replacementsFor,
   restore,
   tabPlaceholders,
   valueOf,
@@ -127,6 +128,7 @@ async function init(): Promise<void> {
         return findSecrets(text, effectiveConfig(), settings.redactlist, sessionAllow, dictionary ? { dictionary } : {}).findings
       },
       replace: (text, fs) => replaceFound(text, fs, settings.pseudonyms),
+      replacements: (text, fs) => replacementsFor(text, fs, settings.pseudonyms),
       ask: (d) => hud.askFiles(d),
       notice: (text, tone) => hud.notice(text, tone),
       progress: (text) => hud.progress(text),

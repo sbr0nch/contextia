@@ -1,5 +1,5 @@
 {
   "extDescription": {
-    "message": "Erkennt Schlüssel und Passwörter, bevor sie in einem KI-Chat landen. Alles lokal: nichts verlässt deinen Rechner."
+    "message": "Hält Schlüssel, Passwörter und Personendaten aus KI-Chats fern, im Text und in Anhängen. Alles lokal auf deinem Gerät."
   }
 }

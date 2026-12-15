@@ -18,23 +18,26 @@ summary comes from the package itself.
 
 **Summary**
 
-Blocca chiavi API, token e password prima che finiscano in ChatGPT o Claude. Tutto sul tuo dispositivo: niente lascia il tuo computer.
+Tiene chiavi, password e dati personali fuori dalle chat AI, nel testo e nei file che alleghi. Tutto sul tuo dispositivo.
 
 **Description**
 
-Contextia è una protezione locale che segnala i segreti nel messaggio che stai scrivendo a una chat AI, prima che lascino il tuo computer.
+Contextia controlla quello che mandi a una chat AI prima che il sito lo riceva: quello che scrivi, quello che incolli e i file che alleghi. Tutto sul tuo dispositivo.
 
-Chi sviluppa incolla codice, log e configurazioni nelle chat AI ogni giorno, e allega file .env, log e file di configurazione. Spesso contengono chiavi API attive, token, chiavi private e stringhe di connessione. Contextia li trova nel momento in cui scrivi, incolli o alleghi, interamente sul tuo dispositivo.
-
-Cosa fa:
-• Riconosce oltre 100 tipi di credenziali: chiavi dei provider cloud, token di repository e registri di pacchetti, chiavi di servizi di pagamento e messaggistica, chiavi dei provider AI, chiavi private PEM, segreti nei file .env, stringhe di connessione ai database e JWT.
-• Se vuoi, segnala anche i dati personali: numeri di carta verificati con il checksum, IBAN e codici identificativi nazionali. Disattivato finché non lo attivi tu.
-• Spiega perché ogni elemento è stato segnalato.
-• Sottolinea il testo in questione e offre Oscura, Consenti una volta, Consenti tutto o Consenti sempre questo schema.
-• Controlla i file di testo che alleghi, trascini o incolli in una chat prima che il sito li riceva, e può allegare al loro posto una copia oscurata: stesso nome, formato e codifica, cambiano solo i valori segreti. Immagini, PDF e altri file binari passano senza modifiche.
-• Puoi aggiungere valori ed espressioni regolari da oscurare sempre.
+Cosa vedi:
+• Una chiave, una password o un token nel messaggio viene sottolineato mentre scrivi. Puoi oscurarlo, consentirlo una volta o consentirlo sempre.
+• I valori sostituiti diventano segnaposto che dicono cosa c'era, [EMAIL_1], [IBAN_2], lo stesso segnaposto per lo stesso valore, così l'AI distingue ancora le persone. Prima di inviare puoi vedere cosa riceverà l'AI.
+• Nella risposta, passa sopra un segnaposto per vederne il valore, e Ctrl+C copia la risposta con i tuoi valori al loro posto. I valori restano solo nella memoria della scheda, non vengono mai salvati e spariscono quando la chiudi.
+• Rimetti un valore quando vuoi davvero inviarlo.
+• Seleziona un nome, clic destro, e sostituiscilo con un segnaposto, oppure aggiungilo alla tua lista perché venga trovato in ogni chat. La lista può anche arrivare da un file CSV di clienti e progetti.
+• I file allegati vengono letti sul tuo dispositivo: file di testo (.env, log, configurazioni, CSV) e file Word, Excel, PowerPoint e OpenDocument. Allega una copia oscurata (lo stesso file, ancora un file Word o Excel, con solo i valori sostituiti), allegalo comunque o lascialo fuori. Immagini e PDF non vengono letti.
 • Quattro modalità: Avvisa, Oscura prima dell'invio, Blocca finché non risolvi, Disattivato.
-• Tiene sul tuo dispositivo un registro locale e dei contatori. Mai il valore del segreto.
+
+Cosa trova:
+• Oltre 100 tipi di credenziali: chiavi dei provider cloud, token di repository e registri di pacchetti, chiavi di servizi di pagamento e messaggistica, chiavi dei provider AI, chiavi private, segreti nei file .env, stringhe di connessione ai database e JWT. Ogni segnalazione dice perché.
+• Con Dati personali attivo: indirizzi e-mail, numeri di telefono, IBAN, numeri di carta, indirizzi, e numeri di identità, fiscali e di previdenza sociale di 17 paesi europei e non, ognuno verificato con la sua cifra di controllo. Disattivato finché non lo attivi tu.
+• I tuoi valori ed espressioni, oscurati sempre.
+• Se vuoi, un testo che si dichiara riservato.
 
 Privacy per come è costruito:
 • Niente lascia il tuo computer. Nessun account, nessun server, nessuna telemetria, nessuna terza parte.
@@ -51,23 +54,26 @@ Contextia è una rete di sicurezza, non una garanzia: il riconoscimento si basa 
 
 **Summary**
 
-Detecta claves API, tokens y contraseñas antes de que lleguen a ChatGPT o Claude. Todo en tu dispositivo: nada sale de tu equipo.
+Mantiene claves, contraseñas y datos personales fuera de los chats de IA, en el texto y los adjuntos. Todo en tu equipo.
 
 **Description**
 
-Contextia es una protección local que avisa de los secretos en el mensaje que escribes a un chat de IA, antes de que salgan de tu equipo.
+Contextia revisa lo que envías a un chat de IA antes de que el sitio lo reciba: lo que escribes, lo que pegas y los archivos que adjuntas. Todo en tu dispositivo.
 
-Quien desarrolla pega código, registros y configuraciones en chats de IA todos los días, y adjunta archivos .env, registros y archivos de configuración. A menudo contienen claves API activas, tokens, claves privadas y cadenas de conexión. Contextia los detecta en el momento en que escribes, pegas o adjuntas, por completo en tu dispositivo.
-
-Qué hace:
-• Reconoce más de 100 tipos de credenciales: claves de proveedores en la nube, tokens de repositorios y registros de paquetes, claves de servicios de pago y mensajería, claves de proveedores de IA, claves privadas PEM, secretos de archivos .env, cadenas de conexión a bases de datos y JWT.
-• Si quieres, también avisa de datos personales: números de tarjeta comprobados con su dígito de control, IBAN y números de identificación nacionales. Desactivado hasta que lo actives.
-• Explica por qué se ha marcado cada coincidencia.
-• Subraya el texto y ofrece Ocultar, Permitir una vez, Permitir todo o Permitir siempre este patrón.
-• Revisa los archivos de texto que adjuntas, arrastras o pegas en un chat antes de que el sitio los reciba, y puede adjuntar en su lugar una copia oculta: mismo nombre, formato y codificación, solo cambian los valores secretos. Las imágenes, los PDF y otros archivos binarios pasan sin cambios.
-• Puedes añadir tus propios valores y expresiones regulares para ocultarlos siempre.
+Lo que ves:
+• Una clave, una contraseña o un token en tu mensaje se subraya mientras escribes. Ocúltalo, permítelo una vez o permítelo siempre.
+• Los valores sustituidos se convierten en marcadores que dicen qué había, [EMAIL_1], [IBAN_2], el mismo marcador para el mismo valor, para que la IA siga distinguiendo a las personas. Antes de enviar puedes ver lo que recibirá la IA.
+• En la respuesta, pasa el ratón por un marcador para ver su valor, y Ctrl+C copia la respuesta con tus valores en su sitio. Los valores solo están en la memoria de la pestaña, nunca se guardan y desaparecen al cerrarla.
+• Vuelve a poner un valor cuando de verdad quieras enviarlo.
+• Selecciona un nombre, clic derecho, y sustitúyelo por un marcador, o añádelo a tu lista para que se encuentre en todos los chats. La lista también puede venir de un archivo CSV de clientes y proyectos.
+• Los archivos adjuntos se leen en tu dispositivo: archivos de texto (.env, registros, configuraciones, CSV) y archivos de Word, Excel, PowerPoint y OpenDocument. Adjunta una copia oculta (el mismo archivo, todavía un Word o un Excel, con solo los valores sustituidos), adjúntalo igualmente o déjalo fuera. Las imágenes y los PDF no se leen.
 • Cuatro modos: Avisar, Ocultar antes de enviar, Bloquear hasta resolver o Desactivado.
-• Guarda en tu dispositivo un registro local y contadores. Nunca el valor del secreto.
+
+Lo que encuentra:
+• Más de 100 tipos de credenciales: claves de proveedores en la nube, tokens de repositorios y registros de paquetes, claves de servicios de pago y mensajería, claves de proveedores de IA, claves privadas, secretos de archivos .env, cadenas de conexión a bases de datos y JWT. Cada aviso dice por qué.
+• Con Datos personales activado: direcciones de correo, números de teléfono, IBAN, números de tarjeta, direcciones postales, y números de identidad, fiscales y de seguridad social de 17 países europeos y de otros lugares, cada uno comprobado con su dígito de control. Desactivado hasta que lo actives.
+• Tus propios valores y patrones, ocultos siempre.
+• Si quieres, un texto que se declara confidencial.
 
 Privacidad desde el diseño:
 • Nada sale de tu equipo. Sin cuentas, sin servidores, sin telemetría, sin terceros.
@@ -84,23 +90,26 @@ Contextia es una red de seguridad, no una garantía: la detección se basa en re
 
 **Summary**
 
-Erkennt API-Schlüssel, Tokens und Passwörter, bevor sie in ChatGPT oder Claude landen. Alles lokal: nichts verlässt deinen Rechner.
+Hält Schlüssel, Passwörter und Personendaten aus KI-Chats fern, im Text und in Anhängen. Alles lokal auf deinem Gerät.
 
 **Description**
 
-Contextia ist ein lokaler Schutz, der Geheimnisse in der Nachricht an einen KI-Chat markiert, bevor sie deinen Rechner verlassen.
+Contextia prüft, was du an einen KI-Chat schickst, bevor die Seite es bekommt: was du tippst, was du einfügst und die Dateien, die du anhängst. Alles auf deinem Gerät.
 
-Wer entwickelt, fügt jeden Tag Code, Logs und Konfigurationen in KI-Chats ein und hängt .env-Dateien, Logs und Konfigurationsdateien an. Darin stehen oft aktive API-Schlüssel, Tokens, private Schlüssel und Verbindungszeichenfolgen. Contextia erkennt sie beim Tippen, Einfügen oder Anhängen, vollständig auf deinem Gerät.
-
-Was es tut:
-• Erkennt über 100 Arten von Zugangsdaten: Schlüssel von Cloud-Anbietern, Tokens für Repositorys und Paket-Registries, Schlüssel von Zahlungs- und Messaging-Diensten, Schlüssel von KI-Anbietern, private PEM-Schlüssel, Geheimnisse aus .env-Dateien, Datenbank-Verbindungszeichenfolgen und JWTs.
-• Auf Wunsch auch personenbezogene Daten: per Prüfziffer geprüfte Kartennummern, IBANs und nationale Kennnummern. Aus, bis du es einschaltest.
-• Erklärt, warum ein Treffer markiert wurde.
-• Unterstreicht die Stelle und bietet Schwärzen, Einmal erlauben, Alle erlauben oder Dieses Muster immer erlauben.
-• Prüft Textdateien, die du in einen Chat hängst, ziehst oder einfügst, bevor die Seite sie bekommt, und kann stattdessen eine geschwärzte Kopie anhängen: gleicher Name, gleiches Format, gleiche Kodierung, nur die geheimen Werte ersetzt. Bilder, PDFs und andere Binärdateien gehen unverändert durch.
-• Eigene Werte und reguläre Ausdrücke lassen sich hinzufügen, die immer geschwärzt werden.
+Was du siehst:
+• Ein Schlüssel, ein Passwort oder ein Token in deiner Nachricht wird beim Tippen unterstrichen. Schwärzen, einmal erlauben oder immer erlauben.
+• Ersetzte Werte werden zu Platzhaltern, die sagen, was dort stand, [EMAIL_1], [IBAN_2], derselbe Platzhalter für denselben Wert, damit die KI Personen weiter auseinanderhält. Vor dem Senden siehst du, was die KI bekommt.
+• In der Antwort zeigt ein Platzhalter beim Darüberfahren seinen Wert, und Strg+C kopiert die Antwort mit deinen Werten. Die Werte liegen nur im Speicher des Tabs, werden nie gespeichert und sind weg, wenn du ihn schließt.
+• Einen Wert zurücksetzen, wenn du ihn wirklich senden willst.
+• Einen Namen markieren, Rechtsklick, und durch einen Platzhalter ersetzen oder in deine Liste aufnehmen, damit er in jedem Chat gefunden wird. Die Liste kann auch aus einer CSV-Datei mit Kunden und Projekten kommen.
+• Angehängte Dateien werden auf deinem Gerät gelesen: Textdateien (.env, Logs, Konfigurationen, CSV) und Word-, Excel-, PowerPoint- und OpenDocument-Dateien. Eine geschwärzte Kopie anhängen (dieselbe Datei, weiterhin eine Word- oder Excel-Datei, nur die Werte ersetzt), trotzdem anhängen oder weglassen. Bilder und PDFs werden nicht gelesen.
 • Vier Modi: Warnen, Vor dem Senden schwärzen, Blockieren bis geklärt, Aus.
-• Führt ein lokales Protokoll und Zähler auf deinem Gerät. Nie den geheimen Wert selbst.
+
+Was es findet:
+• Über 100 Arten von Zugangsdaten: Schlüssel von Cloud-Anbietern, Tokens für Repositorys und Paket-Registries, Schlüssel von Zahlungs- und Messaging-Diensten, Schlüssel von KI-Anbietern, private Schlüssel, Geheimnisse aus .env-Dateien, Datenbank-Verbindungszeichenfolgen und JWTs. Jeder Treffer sagt, warum.
+• Mit eingeschalteten Personendaten: E-Mail-Adressen, Telefonnummern, IBANs, Kartennummern, Adressen sowie Ausweis-, Steuer- und Sozialversicherungsnummern aus 17 europäischen und weiteren Ländern, jede mit ihrer Prüfziffer geprüft. Aus, bis du es einschaltest.
+• Deine eigenen Werte und Muster, immer geschwärzt.
+• Auf Wunsch ein Text, der sich selbst als vertraulich bezeichnet.
 
 Datenschutz durch die Bauweise:
 • Nichts verlässt deinen Rechner. Kein Konto, keine Server, keine Telemetrie, keine Dritten.
@@ -117,23 +126,26 @@ Contextia ist ein Sicherheitsnetz, keine Garantie: Die Erkennung beruht auf Rege
 
 **Summary**
 
-Repère clés API, jetons et mots de passe avant qu'ils n'arrivent dans ChatGPT ou Claude. Tout en local : rien ne quitte votre machine.
+Garde clés, mots de passe et données personnelles hors des chats d'IA, dans le texte et les fichiers joints. Tout en local.
 
 **Description**
 
-Contextia est une protection locale qui signale les secrets dans le message que vous écrivez à un chat d'IA, avant qu'ils ne quittent votre machine.
+Contextia vérifie ce que vous envoyez à un chat d'IA avant que le site ne le reçoive : ce que vous tapez, ce que vous collez et les fichiers que vous joignez. Le tout sur votre appareil.
 
-Les développeurs collent chaque jour du code, des journaux et des configurations dans des chats d'IA, et y joignent des fichiers .env, des journaux et des fichiers de configuration. Ils contiennent souvent des clés API actives, des jetons, des clés privées et des chaînes de connexion. Contextia les repère au moment où vous tapez, collez ou joignez un fichier, entièrement sur votre appareil.
-
-Ce qu'il fait :
-• Reconnaît plus de 100 types d'identifiants : clés de fournisseurs cloud, jetons de dépôts et de registres de paquets, clés de services de paiement et de messagerie, clés de fournisseurs d'IA, clés privées PEM, secrets de fichiers .env, chaînes de connexion aux bases de données et JWT.
-• Si vous le souhaitez, signale aussi les données personnelles : numéros de carte vérifiés par leur clé de contrôle, IBAN et numéros d'identification nationaux. Désactivé tant que vous ne l'activez pas.
-• Explique pourquoi chaque élément a été signalé.
-• Souligne le texte concerné et propose Masquer, Autoriser une fois, Tout autoriser ou Toujours autoriser ce motif.
-• Vérifie les fichiers texte que vous joignez, déposez ou collez dans un chat avant que le site ne les reçoive, et peut joindre à leur place une copie masquée : même nom, même format, même encodage, seules les valeurs secrètes changent. Les images, les PDF et les autres fichiers binaires passent sans modification.
-• Vous pouvez ajouter vos propres valeurs et expressions régulières à toujours masquer.
+Ce que vous voyez :
+• Une clé, un mot de passe ou un jeton dans votre message est souligné pendant la frappe. Masquez-le, autorisez-le une fois ou toujours.
+• Les valeurs remplacées deviennent des marqueurs qui disent ce qu'il y avait, [EMAIL_1], [IBAN_2], le même marqueur pour la même valeur, pour que l'IA distingue toujours les personnes. Avant d'envoyer, vous voyez ce que l'IA recevra.
+• Dans la réponse, survolez un marqueur pour voir sa valeur, et Ctrl+C copie la réponse avec vos valeurs remises. Les valeurs restent dans la mémoire de l'onglet, ne sont jamais enregistrées et disparaissent à sa fermeture.
+• Remettez une valeur quand vous voulez vraiment l'envoyer.
+• Sélectionnez un nom, clic droit, et remplacez-le par un marqueur, ou ajoutez-le à votre liste pour qu'il soit trouvé dans chaque chat. La liste peut aussi venir d'un fichier CSV de clients et de projets.
+• Les fichiers joints sont lus sur votre appareil : fichiers texte (.env, journaux, configurations, CSV) et fichiers Word, Excel, PowerPoint et OpenDocument. Joignez une copie masquée (le même fichier, toujours un Word ou un Excel, seules les valeurs remplacées), joignez-le quand même ou laissez-le de côté. Les images et les PDF ne sont pas lus.
 • Quatre modes : Avertir, Masquer avant l'envoi, Bloquer jusqu'à résolution, Désactivé.
-• Tient un journal local et des compteurs sur votre appareil. Jamais la valeur du secret.
+
+Ce qu'il trouve :
+• Plus de 100 types d'identifiants : clés de fournisseurs cloud, jetons de dépôts et de registres de paquets, clés de services de paiement et de messagerie, clés de fournisseurs d'IA, clés privées, secrets de fichiers .env, chaînes de connexion aux bases de données et JWT. Chaque signalement dit pourquoi.
+• Avec Données personnelles activé : adresses e-mail, numéros de téléphone, IBAN, numéros de carte, adresses postales, et numéros d'identité, fiscaux et de sécurité sociale de 17 pays européens et autres, chacun vérifié par sa clé de contrôle. Désactivé tant que vous ne l'activez pas.
+• Vos propres valeurs et motifs, toujours masqués.
+• Si vous le souhaitez, un texte qui se dit confidentiel.
 
 Confidentialité par conception :
 • Rien ne quitte votre machine. Pas de compte, pas de serveur, pas de télémétrie, pas de tiers.

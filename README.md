@@ -154,7 +154,7 @@ Stop a commit that adds a secret, with [pre-commit](https://pre-commit.com). In
 ```yaml
 repos:
   - repo: https://github.com/sbr0nch/contextia
-    rev: v2.7.1
+    rev: v2.8.0
     hooks:
       - id: contextia          # needs Node 20+; fetches the CLI with npx once
       # - id: contextia-system # or: the contextia you installed with npm i -g
@@ -170,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: sbr0nch/contextia@v2.7.1
+      - uses: sbr0nch/contextia@v2.8.0
         # with:
         #   paths: src config   # default: the files the push or pull request changed
         #   all: true           # also personal data (emails, IBANs, phone numbers)
@@ -187,9 +187,12 @@ Auto-redact, Block, or Off. Microsoft 365 Copilot and any other AI site can be a
 in its settings, and Mistral, Grok, Poe, Meta AI, Qwen and Kimi are suggested there.
 
 Files are checked too: a text file you pick, drop or paste into a chat (a `.env`, a log, a
-config, a key) is read on your machine before the site gets it. If it holds a secret you choose:
-attach a redacted copy (same name, format and encoding, only the values replaced), attach it
-anyway, or leave it out. Images, PDFs and other binary files pass untouched.
+config, a key) is read on your machine before the site gets it, and so is a Word, Excel,
+PowerPoint or OpenDocument file (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`): its text,
+headers, comments, notes, links and properties. If it holds a secret you choose: attach a
+redacted copy (same name, format and encoding, only the values replaced; an Office file stays an
+Office file that opens as before), attach it anyway, or leave it out. Images, PDFs, old `.doc`
+and `.xls` files and other binary files pass untouched.
 
 ![A .env attached to a chat, held, and attached as a redacted copy](docs/media/ext-files.gif)
 
@@ -221,13 +224,15 @@ for the same checks in other tools.
 
 ## What it detects
 
-136 detectors, 109 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
+147 detectors, 109 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
 Google, Azure, Twilio, SendGrid, Figma, Atlassian, Terraform Cloud, Dropbox, Vercel, Okta and
 more, plus PEM private keys, `.env` secrets, session cookies, wallet recovery phrases, database
 connection strings and JWTs. Personal data (emails, phone numbers from Switzerland, Liechtenstein,
 Germany, Austria and Italy, IBANs, card numbers, street addresses, public IP addresses, Swiss AHV
 and UID numbers with their check digits, identity and tax numbers from Italy, Spain, France,
-Germany, the UK, the US and India) is one switch away: `--personal` in the terminal, "Personal
+Germany, Austria, the Netherlands, Belgium, Poland, Sweden, Finland, Norway, Ireland, Portugal,
+the UK (National Insurance and NHS numbers), the US and India, each with its check digit) is one
+switch away: `--personal` in the terminal, "Personal
 data" in the extension. Add your own values/patterns to always redact.
 
 In the extension, what is found can be replaced with numbered placeholders that say what was

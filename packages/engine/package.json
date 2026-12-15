@@ -1,6 +1,6 @@
 {
   "name": "@sbr0nch/contextia-engine",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "description": "Environment-agnostic secret detection engine. No DOM, no network, dependency-light.",
   "keywords": [
     "secrets",

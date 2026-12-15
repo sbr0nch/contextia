@@ -4,6 +4,7 @@
 
 import type { Finding } from '@sbr0nch/contextia-engine'
 import type { Mode } from './storage.js'
+import { isOfficeFile } from './file-kind.js'
 
 /**
  * Text files larger than this are not read. At the engine's speed (about 60 ms per million
@@ -13,6 +14,12 @@ import type { Mode } from './storage.js'
  * file gets depends on the mode: see planFor.
  */
 export const FILE_CAP = 10 * 1024 * 1024
+
+/**
+ * Word, Excel, PowerPoint and OpenDocument files larger than this are not read. Most of such a
+ * file is pictures; only its text parts are unpacked and checked (office.ts).
+ */
+export const OFFICE_CAP = 50 * 1024 * 1024
 
 /**
  * The engine reads at most a million characters per call, and one call blocks the page while
@@ -165,7 +172,7 @@ export function uncheckedNotice(files: readonly { name: string; reason: 'too-lar
   const names = files.map((f) => f.name).join(', ')
   const one = files.length === 1
   if (files.every((f) => f.reason === 'too-large')) {
-    return `${names} ${one ? 'was' : 'were'} not checked for secrets: larger than ${formatSize(FILE_CAP)}.`
+    return `${names} ${one ? 'was' : 'were'} not checked for secrets: ${tooLarge(files)}.`
   }
   return `${names} ${one ? 'was' : 'were'} not checked for secrets: the browser could not read ${one ? 'it' : 'them'}.`
 }
@@ -175,9 +182,23 @@ export function notAttachedNotice(files: readonly { name: string; reason: 'too-l
   const names = files.map((f) => f.name).join(', ')
   const one = files.length === 1
   if (files.every((f) => f.reason === 'too-large')) {
+    if (files.some((f) => isOfficeFile(f.name, ''))) return `Not attached: ${names} ${one ? 'is' : 'are'} too large to check.`
     return `Not attached: ${names} ${one ? 'is' : 'are'} larger than ${formatSize(FILE_CAP)}, too large to check.`
   }
   return `Not attached: ${names} could not be read, so ${one ? 'it was' : 'they were'} not checked.`
+}
+
+/**
+ * Why files were too large to check. A text file is over FILE_CAP; an Office file is over
+ * OFFICE_CAP, or holds more text than is unpacked from one file, so no one size is said for it.
+ */
+export function tooLarge(files: readonly { name: string }[]): string {
+  return files.some((f) => isOfficeFile(f.name, '')) ? 'too large' : `larger than ${formatSize(FILE_CAP)}`
+}
+
+/** A redacted copy of these files could not be made, so they were left out. */
+export function copyFailedNotice(names: readonly string[]): string {
+  return `Not attached: a redacted copy of ${names.join(', ')} could not be made in this browser.`
 }
 
 /** The files were checked, but the page would not take them back. */

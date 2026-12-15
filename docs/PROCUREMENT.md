@@ -12,7 +12,7 @@ open source (Apache-2.0); everything below can be verified in this repository.
 | Proxy (`contextia proxy`, `contextia run`) | On the machine, bound to `127.0.0.1:8787` by default | The requests an AI agent sends to its LLM API | Redacts or blocks secrets before the request is forwarded |
 | Claude Code plugin | In Claude Code, as a `UserPromptSubmit` hook | The prompt | Stops a prompt that holds a secret |
 
-All four use the same detection engine. It is rule-based: about 135 detectors for vendor key
+All four use the same detection engine. It is rule-based: about 150 detectors for vendor key
 formats, private keys, connection strings, values named as secrets, and (off by default)
 personal data. It is a safety net, not a guarantee: a value with no recognisable shape and no
 name next to it is not found.

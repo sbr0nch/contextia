@@ -32,6 +32,7 @@ import { creditCard } from './credit-card.js'
 import { iban } from './iban.js'
 import { italyCodiceFiscale, italyIdCard, italyPartitaIva, italyPhone } from './italy.js'
 import { europe } from './europe.js'
+import { europeIds } from './europe-ids.js'
 import { vendorNamed } from './vendor-named.js'
 import { seedPhrase } from './seed-phrase.js'
 import { sessionCookie } from './session-cookie.js'
@@ -105,6 +106,7 @@ export const detectors: Detector[] = [
   ipAddress,
   url,
   ...europe,
+  ...europeIds,
   ...generated,
 ]
 
@@ -135,6 +137,17 @@ export const PERSONAL_DATA: readonly string[] = [
   'spain_dni',
   'france_nir',
   'germany_steuer_id',
+  'germany_id_card',
+  'austria_svnr',
+  'netherlands_bsn',
+  'belgium_rrn',
+  'poland_pesel',
+  'sweden_personnummer',
+  'finland_hetu',
+  'norway_fnr',
+  'ireland_ppsn',
+  'uk_nhs',
+  'portugal_nif',
   'uk_nino',
   'us_ssn',
   'us_itin',

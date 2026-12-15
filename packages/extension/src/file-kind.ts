@@ -4,8 +4,8 @@
 /** How much of a file is read to tell text from binary. */
 export const SNIFF_BYTES = 8192
 
-/** What the name and the MIME type say about a file before a byte of it is read. */
-export type Kind = 'text' | 'binary' | 'unknown'
+/** What the name and the MIME type say about a file before a byte of it is read. `office`: Word, Excel, PowerPoint or OpenDocument, read by office.ts. */
+export type Kind = 'text' | 'binary' | 'unknown' | 'office'
 
 // Whole names (lowercase) of files that are text and often hold credentials or configuration.
 const TEXT_NAMES = new Set([
@@ -52,7 +52,8 @@ const TEXT_EXTENSIONS = new Set([
 
 // Extensions of files that are not text: images, audio and video, office documents and PDF,
 // archives and packages, executables and compiled code, fonts, databases and model weights.
-// These are let through untouched and without delay.
+// These are let through untouched and without delay, except the Office formats isOfficeFile
+// knows, which are read first.
 const BINARY_EXTENSIONS = new Set([
   'png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'webp', 'bmp', 'ico', 'icns', 'tif', 'tiff', 'heic',
   'heif', 'avif', 'jxl', 'psd', 'ai', 'eps', 'raw', 'cr2', 'nef', 'dng', 'svg', 'svgz',
@@ -102,6 +103,28 @@ const BINARY_MIME = new Set([
   'application/x-pkcs12', 'application/pkcs12',
 ])
 
+/** Extensions of the formats read here: Office Open XML and OpenDocument, documents, workbooks, presentations and their templates. */
+const OFFICE_EXTENSIONS = new Set([
+  'docx', 'docm', 'dotx', 'dotm', 'xlsx', 'xlsm', 'xltx', 'xltm', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm',
+  'odt', 'ott', 'ods', 'ots', 'odp', 'otp',
+])
+const OFFICE_MIME_PREFIXES = ['application/vnd.openxmlformats-officedocument.', 'application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.spreadsheet', 'application/vnd.oasis.opendocument.presentation']
+const OFFICE_MIME = new Set([
+  'application/vnd.ms-word.document.macroenabled.12', 'application/vnd.ms-word.template.macroenabled.12',
+  'application/vnd.ms-excel.sheet.macroenabled.12', 'application/vnd.ms-excel.template.macroenabled.12',
+  'application/vnd.ms-powerpoint.presentation.macroenabled.12', 'application/vnd.ms-powerpoint.slideshow.macroenabled.12',
+  'application/vnd.ms-powerpoint.template.macroenabled.12',
+])
+
+/** Whether a file is one of the formats read here, by its name or, without an extension, its MIME type. */
+export function isOfficeFile(name: string, type: string): boolean {
+  const base = (name.split(/[\\/]/).pop() ?? '').toLowerCase()
+  const dot = base.lastIndexOf('.')
+  if (dot > 0) return OFFICE_EXTENSIONS.has(base.slice(dot + 1))
+  const t = type.toLowerCase().split(';')[0]!.trim()
+  return OFFICE_MIME.has(t) || OFFICE_MIME_PREFIXES.some((p) => t.startsWith(p))
+}
+
 /** The last part of a path, lowercased. */
 function baseName(name: string): string {
   return (name.split(/[\\/]/).pop() ?? '').toLowerCase()
@@ -136,6 +159,7 @@ function kindByType(type: string): Kind {
  * application/vnd.ms-excel, and an `.env` file has no type at all.
  */
 export function classifyFile(name: string, type: string): Kind {
+  if (isOfficeFile(name, type)) return 'office'
   const byName = kindByName(name)
   return byName !== 'unknown' ? byName : kindByType(type)
 }
