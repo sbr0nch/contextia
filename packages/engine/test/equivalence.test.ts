@@ -24,6 +24,15 @@ const REFERENCE: Record<string, RegExp> = {
 // at a local address (tested in new-detectors.test.ts); where the strings are is connectionStrings'.
 const SCANNERS: Record<string, (text: string) => RawMatch[]> = { db_connection_string: connectionStrings }
 
+// email then leaves out what stands before the @ of a link's host, `https://KEY@o1.ingest.sentry.io`:
+// a user name or a key, not an address (its fixtures have the cases).
+const KEEP: Record<string, (text: string, start: number) => boolean> = {
+  email: (text, start) => {
+    const scheme = text.lastIndexOf('://', start)
+    return scheme === -1 || start - scheme > 300 || /[\s/?#]/.test(text.slice(scheme + 3, start))
+  },
+}
+
 const FRAGMENTS = [
   '-----BEGIN PRIVATE KEY-----', '-----BEGIN RSA PRIVATE KEY-----', '-----END PRIVATE KEY-----',
   '-----END EC PRIVATE KEY-----', '-----BEGIN CERTIFICATE-----', '\n', '\r\n', ' ', 'MIIBOgIBAAJB', 'abc',
@@ -49,7 +58,8 @@ describe('single-pass detectors find what the regex they replaced found', () => 
         let text = ''
         for (let k = 1 + Math.floor(next() * 12); k > 0; k--) text += FRAGMENTS[Math.floor(next() * FRAGMENTS.length)]
         const got = scan(text).map((m) => [m.start, m.end])
-        expect(got, JSON.stringify(text)).toEqual(spans(REFERENCE[id]!, text))
+        const keep = KEEP[id] ?? (() => true)
+        expect(got, JSON.stringify(text)).toEqual(spans(REFERENCE[id]!, text).filter(([start]) => keep(text, start)))
       }
     })
   }

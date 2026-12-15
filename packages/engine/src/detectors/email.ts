@@ -14,6 +14,14 @@ const isWord = (c: string | undefined): boolean => c !== undefined && WORD.test(
 // \b before position p: exactly one side of the gap is a word character.
 const boundaryAt = (text: string, p: number): boolean => isWord(text[p - 1]) !== isWord(text[p])
 
+// `scheme://user@host` and `scheme://user:password@host`: the part before the @ is a user name or
+// a key (a Sentry DSN puts its key there), and the host is not a mail domain. An address later in
+// a link, `https://example.com/contact?to=anna@example.com`, has a / or ? after the ://.
+function inUrlUserinfo(text: string, start: number): boolean {
+  const scheme = text.lastIndexOf('://', start)
+  return scheme !== -1 && start - scheme <= 300 && !/[\s/?#]/.test(text.slice(scheme + 3, start))
+}
+
 function scanEmails(text: string): RawMatch[] {
   const out: RawMatch[] = []
   let from = 0 // the old regex resumed after each match, so a start may not precede the last end
@@ -29,7 +37,7 @@ function scanEmails(text: string): RawMatch[] {
       continue
     }
     const end = at + 1 + m[0].length
-    out.push({ start, end, match: text.slice(start, end) })
+    if (!inUrlUserinfo(text, start)) out.push({ start, end, match: text.slice(start, end) })
     from = end
   }
   return out
@@ -43,9 +51,11 @@ export const email: Detector = {
   rationale: 'An email address is personal data (PII); redact it if the recipient should not see it.',
   scan: scanEmails,
   fixtures: {
-    positives: ['john.doe@example.com', 'a_b+c@mail.co.uk', 'user@sub.domain.org'],
+    positives: ['john.doe@example.com', 'a_b+c@mail.co.uk', 'user@sub.domain.org', 'https://example.com/contact?to=anna@example.com'],
     negatives: [
       'not an email address',
+      'https://0f3a9c1b7e2d4a5f0f3a9c1b7e2d4a5f@o123456.ingest.sentry.io/7654321',
+      'postgres://admin:s3cret@db.example.com/app',
       '@handle-without-local-part',
       'a@b', // no top-level domain
     ],

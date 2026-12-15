@@ -154,7 +154,7 @@ Stop a commit that adds a secret, with [pre-commit](https://pre-commit.com). In
 ```yaml
 repos:
   - repo: https://github.com/sbr0nch/contextia
-    rev: v2.7.0
+    rev: v2.7.1
     hooks:
       - id: contextia          # needs Node 20+; fetches the CLI with npx once
       # - id: contextia-system # or: the contextia you installed with npm i -g
@@ -170,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: sbr0nch/contextia@v2.7.0
+      - uses: sbr0nch/contextia@v2.7.1
         # with:
         #   paths: src config   # default: the files the push or pull request changed
         #   all: true           # also personal data (emails, IBANs, phone numbers)
@@ -221,7 +221,7 @@ for the same checks in other tools.
 
 ## What it detects
 
-136 detectors, 108 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
+136 detectors, 109 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
 Google, Azure, Twilio, SendGrid, Figma, Atlassian, Terraform Cloud, Dropbox, Vercel, Okta and
 more, plus PEM private keys, `.env` secrets, session cookies, wallet recovery phrases, database
 connection strings and JWTs. Personal data (emails, phone numbers from Switzerland, Liechtenstein,
@@ -243,7 +243,7 @@ is pseudonymization, not anonymization: a name nobody listed or accepted stays i
 results on a made-up test set in German, Italian and English.
 
 Next to gitleaks and TruffleHog on the same 122 secrets, pasted the way people paste them,
-Contextia's defaults caught 117, gitleaks 64 and TruffleHog (run offline) 41, with one false
+Contextia's defaults caught 119, gitleaks 64 and TruffleHog (run offline) 41, with one false
 alarm each for Contextia and gitleaks on 41 look-alikes. The corpus is ours and the other two are
 built for repositories, which favours Contextia: [docs/COMPARISON.md](docs/COMPARISON.md) has
 the caveats, what each one missed, and how to run it yourself.

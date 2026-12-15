@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.7.1
+
+- Engine: a JWT on its own is reported by default (as a warning). One pasted into a chat is most
+  often a live session or API token. Left out: a token that has expired, Supabase's anon key,
+  which is public by design, and strings that only look like a JWT (no JSON inside).
+- Engine: an Azure AD (Entra ID) client secret is reported without its name next to it, when its
+  `Q~` shape holds a random value. Before, it needed `client_secret`, `azure` or similar nearby.
+- Engine: with personal data on, the part before the @ of a link's host
+  (`https://KEY@o1.ingest.sentry.io`, `postgres://user:pass@host`) is no longer reported as an
+  email address. An address later in a link (`?to=anna@example.com`) still is.
+- Default detectors catch 119 of the 122 secrets in the benchmark, up from 117, with the same one
+  false alarm ([docs/COMPARISON.md](docs/COMPARISON.md)).
+
 ## v2.7.0
 
 - Extension: "Add to my list" next to a suggested name. The name is replaced now and kept in

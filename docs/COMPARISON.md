@@ -14,17 +14,18 @@ that file. Numbers are averages over the ten runs.
 | Config files and code | 28 | 28 | 28 | 15.8 | 6 |
 | Headers, links, webhooks | 16 | 16 | 16 | 8 | 4 |
 | Connection strings | 7 | 7 | 7 | 1.8 | 3.9 |
-| Vendor tokens | 59 | 56 | 57.9 | 34.7 | 24.9 |
-| Key material | 8 | 6 | 7 | 4 | 2 |
+| Vendor tokens | 59 | 57 | 58 | 34.7 | 24.9 |
+| Key material | 8 | 7 | 7 | 4 | 2 |
 | Password in a sentence | 4 | 4 | 4 | 0 | 0 |
-| **Secrets caught** | **122** | **117** | **119.9** | **64.3** | **40.8** |
+| **Secrets caught** | **122** | **119** | **120** | **64.3** | **40.8** |
 | Personal data | 14 | 0 | 12 | 0 | 0 |
-| **False alarms**, of 41 harmless texts | | **1** | **16.9** | **1** | **0** |
+| **False alarms**, of 41 harmless texts | | **1** | **20.9** | **1** | **0** |
 
 "Contextia" is the default set of detectors, what the extension, the proxy and `contextia scan`
-use out of the box. "Every detector" adds the ones that are off by default: personal data, a JWT
-on its own, private IP addresses and internal host names, crypto addresses and the generic
-high-entropy detector.
+use out of the box. "Every detector" adds the ones that are off by default: personal data,
+private IP addresses and internal host names, crypto addresses and the generic high-entropy
+detector. The Contextia columns were measured with 2.7.1; gitleaks and TruffleHog on the same
+corpus with the versions named.
 
 ## How to read it
 
@@ -56,16 +57,19 @@ environment lookups, hashes, digests, ids, public keys and a masked key in an er
 
 ## What each tool missed
 
-**Contextia, default** (5 of 122 in every run):
+**Contextia, default** (3 of 122 in every run):
 
-- Three vendor tokens pasted bare, whose shape is shared with other strings and which Contextia
-  reports only when the vendor is named near them: an Azure AD client secret, an ElevenLabs key
-  (`sk_` and 48 hex digits) and a Stripe test-mode key. With the name (`AZURE_CLIENT_SECRET=`,
-  `xi-api-key:`, `STRIPE_SECRET_KEY=`) all three are caught.
+- Two vendor tokens pasted bare, whose shape is shared with other strings and which Contextia
+  reports only when the vendor is named near them: an ElevenLabs key (`sk_` and 48 hex digits)
+  and a Stripe test-mode key. With the name (`xi-api-key:`, `STRIPE_SECRET_KEY=`) both are
+  caught.
 - An Ethereum private key pasted bare: 64 hex digits, the same shape as a transaction hash. With
   "private key" next to it, it is caught.
-- A JWT on its own. Its detector is off by default, since most JWTs in a chat are short-lived
-  session tokens or examples; "every detector" catches it.
+
+Until 2.7.1 two more were missed: an Azure AD client secret pasted bare (its `Q~` shape is now
+reported anywhere when the value is random) and a JWT on its own (its detector is now on by
+default, and leaves out tokens that have expired, Supabase's public anon key and strings that
+only look like a JWT).
 
 One more kind of miss shows up across more seeds. Over 50 seeds there were four more: a Vercel
 token twice, a key in a URL's `?api_key=` and a JavaScript `apiKey`, all random values that
