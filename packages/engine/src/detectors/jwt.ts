@@ -9,12 +9,12 @@ import { fromBase64 } from './_secret.js'
 // Warning, not critical: many JWTs in the wild are public or sample tokens.
 const RE = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g
 
+// The payload starts with eyJ, which is `{"` encoded: when it parses, it is an object.
 function payloadOf(token: string): Record<string, unknown> | null {
-  const raw = fromBase64(token.split('.')[1] ?? '')
+  const raw = fromBase64(token.split('.')[1]!)
   if (raw === null) return null
   try {
-    const v: unknown = JSON.parse(raw)
-    return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+    return JSON.parse(raw) as Record<string, unknown>
   } catch {
     return null
   }
