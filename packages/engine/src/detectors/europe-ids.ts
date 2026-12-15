@@ -177,8 +177,9 @@ export function swedenPersonnummerValid(date: string, rest: string): boolean {
   const month = Number(ten.slice(2, 4))
   let day = Number(ten.slice(4, 6))
   if (day > 60) day -= 60
+  // A two-digit year is read as 20YY: 19YY has a 29 February in the same years (2000 had one too).
   const year = date.length === 8 ? Number(date.slice(0, 4)) : 2000 + Number(date.slice(0, 2))
-  return dateExists(year, month, day) || (month === 2 && day === 29) // a leap day in a two-digit year
+  return dateExists(year, month, day)
 }
 
 export const swedenPersonnummer = idDetector({

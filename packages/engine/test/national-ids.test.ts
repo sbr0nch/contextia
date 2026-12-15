@@ -127,6 +127,8 @@ describe('the checks themselves', () => {
     expect(swedenPersonnummerValid('701063', '2391')).toBe(true)
     expect(swedenPersonnummerValid('19811228', '9874')).toBe(true)
     expect(swedenPersonnummerValid('811228', '9875')).toBe(false)
+    expect(swedenPersonnummerValid('991301', '1236')).toBe(false) // the check holds, month 13 does not
+    expect(swedenPersonnummerValid('960229', '1230')).toBe(swedenPersonnummerValid('19960229', '1230'))
   })
 
   it('an Irish PPSN with the second letter of 2013 counts it in the check; the old W does not', () => {
@@ -135,8 +137,17 @@ describe('the checks themselves', () => {
     expect(ppsnValid('1234567', 'T', 'A')).toBe(false)
   })
 
-  it('a Norwegian D-number adds 40 to the day', () => {
+  it('a Norwegian D-number adds 40 to the day, an H-number 40 to the month', () => {
     expect(norwayFnrValid('55108695071')).toBe(true)
+    expect(norwayFnrValid('01418510095')).toBe(true)
+  })
+
+  it('anything not in the shape of the number is not one', () => {
+    expect(belgiumRrnValid('8527300337')).toBe(false)
+    expect(peselValid('4405140135x')).toBe(false)
+    expect(hetuValid('131052-308')).toBe(false)
+    expect(norwayFnrValid('5510869507')).toBe(false)
+    expect(nhsValid('94347659')).toBe(false)
   })
 })
 
