@@ -24,7 +24,7 @@ that file. Numbers are averages over the ten runs.
 "Contextia" is the default set of detectors, what the extension, the proxy and `contextia scan`
 use out of the box. "Every detector" adds the ones that are off by default: personal data,
 private IP addresses and internal host names, crypto addresses and the generic high-entropy
-detector. The Contextia columns were measured with 2.7.1; gitleaks and TruffleHog on the same
+detector. The Contextia columns were measured with 2.8.0; gitleaks and TruffleHog on the same
 corpus with the versions named.
 
 ## How to read it

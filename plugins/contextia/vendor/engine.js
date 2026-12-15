@@ -855,11 +855,10 @@ var dbConnectionString = {
 // packages/engine/src/detectors/jwt.ts
 var RE10 = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
 function payloadOf(token) {
-  const raw = fromBase64(token.split(".")[1] ?? "");
+  const raw = fromBase64(token.split(".")[1]);
   if (raw === null) return null;
   try {
-    const v = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? v : null;
+    return JSON.parse(raw);
   } catch {
     return null;
   }
@@ -1943,7 +1942,7 @@ function swedenPersonnummerValid(date, rest) {
   let day = Number(ten.slice(4, 6));
   if (day > 60) day -= 60;
   const year = date.length === 8 ? Number(date.slice(0, 4)) : 2e3 + Number(date.slice(0, 2));
-  return dateExists(year, month, day) || month === 2 && day === 29;
+  return dateExists(year, month, day);
 }
 var swedenPersonnummer = idDetector({
   id: "sweden_personnummer",

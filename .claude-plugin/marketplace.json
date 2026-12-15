@@ -8,7 +8,7 @@
       "name": "contextia",
       "source": "./plugins/contextia",
       "description": "Block prompts that contain API keys, tokens, or other secrets before they reach the model. On-device, uses the Contextia engine.",
-      "version": "2.7.1",
+      "version": "2.8.0",
       "author": {
         "name": "sbr0nch"
       }
