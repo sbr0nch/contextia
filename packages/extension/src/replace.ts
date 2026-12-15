@@ -33,6 +33,20 @@ export function replaceFound(text: string, findings: readonly Finding[], pseudon
   return out.text
 }
 
+/** The spans of `text` replaceFound replaces, and what each becomes: for a file whose text is spread over parts (office.ts). */
+export function replacementsFor(text: string, findings: readonly Finding[], pseudonyms: boolean): Array<{ start: number; end: number; text: string }> {
+  const values = findings.filter(redactable)
+  const spans = pseudonymSpans(values)
+  if (!pseudonyms) return spans.map((s) => ({ start: s.start, end: s.end, text: `⟨redacted:${s.finding.type}⟩` }))
+  const out = tab.pseudonymize(text, values)
+  spans.forEach((s, i) => {
+    const { type, label, severity } = s.finding
+    kinds.set(out.replacements[i]!.placeholder, { type, label, severity })
+  })
+  // the engine's replacements are where each placeholder is in the new text; these are where each value was
+  return spans.map((s, i) => ({ start: s.start, end: s.end, text: out.replacements[i]!.placeholder }))
+}
+
 /**
  * What `text` would become, without handing out any placeholder: a value seen for the first time
  * shows the number it will get, and gets it only when it is really replaced.

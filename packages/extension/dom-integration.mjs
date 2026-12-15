@@ -16,11 +16,12 @@
 // page's own listeners receive, and the welcome cases on the page a first
 // install opens.
 
-import { existsSync, mkdtempSync, writeFileSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { resolve, dirname, join } from 'node:path'
 import { PERSONAL_DATA } from '@sbr0nch/contextia-engine'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
+import { zipXml } from './zip-text.mjs'
 import { launchWithExtension } from './browser.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -287,8 +288,11 @@ function fixtures() {
   const big = (k) => logLines(9 * 1024 * 1024 - 300) + `2026-12-08T11:00:00Z WARN retry upload with key ${k} for bucket logs\n` + logLines(200)
   put('big.log', '', Buffer.from(big(AWS)), Buffer.from(big(PH('aws_access_key_id'))))
   put('huge.log', '', Buffer.from(logLines(11 * 1024 * 1024) + `key ${AWS}\n`))
+  // a Word file with a connection string in a table (made with python-docx; see test/office.test.ts)
+  put('mandat.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', readFileSync(join(here, 'test/fixtures/office/mandat.docx')))
   return { dir, fx }
 }
+
 
 // Records what the page's listeners receive. `seen` is a spy registered by the page on the window
 // in the capture phase, before the extension's own listener (page scripts run first), so it sees
@@ -306,6 +310,7 @@ window.dump = () => Promise.all(window.got.map(async (g) => ({ via: g.via, trust
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('')
   return { name: f.name, type: f.type, size: f.size, lastModified: f.lastModified, sha: hash, head: new TextDecoder().decode(buf.slice(0, 600)) }
 })) })))
+window.b64 = async (i, j) => { const b = new Uint8Array(await window.got[i].files[j].arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s) }
 // the longest stretch the page went without running a timer: a long task shows here
 window.maxGap = 0
 let last = performance.now()
@@ -489,6 +494,28 @@ async function fileCases(ctx, sw) {
       const [r] = await received(pg)
       const p = compare(r?.files[0], fx['.env'], 'redacted', await seen(pg))
       if (await dialogOpen(pg)) p.push('the dialog stayed open')
+      return p
+    })
+
+    await run('input: a Word file: the dialog names what is in it; the copy is a Word file without it', async (pg) => {
+      await pick(pg, 'mandat.docx')
+      const text = await dialogText(pg)
+      const p = []
+      if (!text?.includes('mandat.docx contains 1 secret: Connection string with credentials')) p.push(`dialog says ${JSON.stringify(text)}`)
+      await choose(pg, 'redact')
+      await waitReceived(pg)
+      const [r] = await received(pg)
+      if (!r) return [...p, 'nothing received']
+      const f = r.files[0]
+      // the browser's own type for the name, and the file's date on disk
+      if (f.name !== 'mandat.docx' || f.type !== fx['mandat.docx'].type || f.lastModified !== T.getTime()) p.push(`got ${f.name}, ${f.type}, ${f.lastModified}`)
+      const xml = zipXml(Buffer.from(await pg.evaluate(() => window.b64(0, 0)), 'base64'))
+      if (xml === null) p.push('the copy is not a zip archive')
+      else {
+        if (xml.includes('Tr8kW2pQ!x9')) p.push('the copy still holds the password')
+        if (!xml.includes('DATABASE_URL=[DB_CONNECTION_STRING_1]/erp')) p.push('no placeholder where the connection string was')
+        if (!xml.includes('CH93 0076')) p.push('the copy lost text it should keep (an IBAN, with personal data off)')
+      }
       return p
     })
 

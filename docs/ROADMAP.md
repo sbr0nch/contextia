@@ -9,8 +9,9 @@ What is planned next, roughly in order. Nothing here has a date.
 
 ## Extension
 
-- Read the text inside PDFs and office documents attached to a chat. Today text files are
-  checked and other files pass untouched.
+- Read the text inside PDFs attached to a chat. Today text files and Word, Excel, PowerPoint
+  and OpenDocument files are checked; PDFs, images and other files pass untouched. A PDF
+  reader is a large library to ship and keep up to date, which is why it is not there yet.
 - Safari.
 
 ## Agents and editors

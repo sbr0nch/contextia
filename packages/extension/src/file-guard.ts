@@ -5,16 +5,20 @@
 // listener on the window, which runs before the site's own handlers. When a batch holds a file
 // that may be text, the event is held (preventDefault and stopImmediatePropagation), the files
 // are read and scanned, and an equivalent event carrying the outcome is dispatched where the
-// original was going. When every file is plainly binary (images, PDFs, archives) nothing is
+// original was going. Word, Excel, PowerPoint and OpenDocument files are read as the text in
+// their XML (office.ts). When every file is plainly binary (images, PDFs, archives) nothing is
 // held: the site gets the browser's own event, at once.
 
-import { redact, type Finding } from '@sbr0nch/contextia-engine'
+import { pseudonymSpans, redact, type Finding } from '@sbr0nch/contextia-engine'
 import type { Mode } from './storage.js'
 import { classifyFile, decodeText, encodeText, isTextFile, sniff, SNIFF_BYTES, type Encoding } from './file-kind.js'
+import { OfficeError, readOffice, writeOffice, type OfficeDoc, type Replacement } from './office.js'
 import {
   ApprovedFiles,
   FILE_CAP,
+  OFFICE_CAP,
   actionsFor,
+  copyFailedNotice,
   heldPasteNotice,
   notAttachedNotice,
   notHandedOverNotice,
@@ -59,12 +63,20 @@ export interface FileGuardDeps {
   sentAnyway(findings: Finding[]): void
   /** How found values are replaced in a redacted copy; ⟨redacted:type⟩ when not given. */
   replace?(text: string, findings: readonly Finding[]): string
+  /** The same, as the spans replaced and what each became: for an Office file, whose text is spread over its XML. */
+  replacements?(text: string, findings: readonly Finding[]): Replacement[]
+}
+
+/** ⟨redacted:type⟩ for each value, where `redact` would put it. */
+export function redactedSpans(_text: string, findings: readonly Finding[]): Replacement[] {
+  return pseudonymSpans(findings).map((s) => ({ start: s.start, end: s.end, text: `⟨redacted:${s.finding.type}⟩` }))
 }
 
 interface Inspected {
   verdict: Verdict
   text?: string
   encoding?: Encoding
+  office?: OfficeDoc
   approval?: Approval
 }
 
@@ -86,6 +98,7 @@ async function bytesOf(blob: Blob): Promise<Uint8Array> {
 export async function inspect(file: File, scan: (text: string) => Finding[]): Promise<Inspected> {
   const kind = classifyFile(file.name, file.type)
   if (kind === 'binary') return { verdict: { kind: 'pass' } }
+  if (kind === 'office') return inspectOffice(file, scan)
   try {
     if (file.size > FILE_CAP) {
       const head = await bytesOf(file.slice(0, SNIFF_BYTES))
@@ -99,6 +112,29 @@ export async function inspect(file: File, scan: (text: string) => Finding[]): Pr
   } catch {
     return { verdict: { kind: 'unchecked', reason: 'unreadable' } }
   }
+}
+
+/** Read and scan a Word, Excel, PowerPoint or OpenDocument file. */
+async function inspectOffice(file: File, scan: (text: string) => Finding[]): Promise<Inspected> {
+  if (file.size > OFFICE_CAP) return { verdict: { kind: 'unchecked', reason: 'too-large' } }
+  try {
+    const office = await readOffice(await bytesOf(file))
+    const findings = await scanInSlices(office.text, scan, pause)
+    return findings.length ? { verdict: { kind: 'flagged', findings }, text: office.text, office } : { verdict: { kind: 'pass' } }
+  } catch (e) {
+    return { verdict: { kind: 'unchecked', reason: e instanceof OfficeError ? e.reason : 'unreadable' } }
+  }
+}
+
+/** The Office file with each finding replaced by its placeholder, same name and type. */
+export async function redactedOfficeCopy(
+  file: File,
+  office: OfficeDoc,
+  findings: readonly Finding[],
+  replacements: (text: string, findings: readonly Finding[]) => Replacement[] = redactedSpans,
+): Promise<File> {
+  const bytes = await writeOffice(office, replacements(office.text, findings))
+  return new File([bytes as BlobPart], file.name, { type: file.type, lastModified: file.lastModified })
 }
 
 /** The file with each finding replaced by its placeholder, same name, type and encoding. */
@@ -368,6 +404,7 @@ export class FileGuard {
     const decided = Date.now() // a second try passes for a minute from the answer, not from when the dialog opened
     const out: File[] = []
     const redactedFiles: { name: string; count: number }[] = []
+    const failed: string[] = []
     for (const [i, f] of files.entries()) {
       const r = results[i]!
       if (r.approval) {
@@ -381,7 +418,17 @@ export class FileGuard {
         this.approved.set(f, { kind: 'original' }, decided)
         if (found.length) this.deps.sentAnyway(found)
       } else if (action === 'redact') {
-        const copy = redactedCopy(f, r.text!, r.encoding!, found, this.deps.replace)
+        let copy: File
+        try {
+          copy = r.office
+            ? await redactedOfficeCopy(f, r.office, found, this.deps.replacements)
+            : redactedCopy(f, r.text!, r.encoding!, found, this.deps.replace)
+        } catch {
+          // Never the original in place of a copy that could not be made.
+          failed.push(f.name)
+          this.deps.blocked(found)
+          continue
+        }
         out.push(copy)
         this.approved.set(f, { kind: 'replace', file: copy }, decided)
         this.approved.set(copy, { kind: 'original' }, decided)
@@ -392,8 +439,9 @@ export class FileGuard {
       }
     }
 
+    if (failed.length) this.deps.notice(copyFailedNotice(failed), 'alert')
     const notes: string[] = []
-    if (plan.autoRedact) notes.push(redactedNotice(redactedFiles))
+    if (plan.autoRedact && redactedFiles.length) notes.push(redactedNotice(redactedFiles))
     if (uncheckedAt.length && !plan.ask) {
       if (plan.dropUnchecked) this.deps.notice(notAttachedNotice(uncheckedAt), 'alert')
       else notes.push(uncheckedNotice(uncheckedAt))

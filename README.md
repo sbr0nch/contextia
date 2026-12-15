@@ -187,9 +187,12 @@ Auto-redact, Block, or Off. Microsoft 365 Copilot and any other AI site can be a
 in its settings, and Mistral, Grok, Poe, Meta AI, Qwen and Kimi are suggested there.
 
 Files are checked too: a text file you pick, drop or paste into a chat (a `.env`, a log, a
-config, a key) is read on your machine before the site gets it. If it holds a secret you choose:
-attach a redacted copy (same name, format and encoding, only the values replaced), attach it
-anyway, or leave it out. Images, PDFs and other binary files pass untouched.
+config, a key) is read on your machine before the site gets it, and so is a Word, Excel,
+PowerPoint or OpenDocument file (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`): its text,
+headers, comments, notes, links and properties. If it holds a secret you choose: attach a
+redacted copy (same name, format and encoding, only the values replaced; an Office file stays an
+Office file that opens as before), attach it anyway, or leave it out. Images, PDFs, old `.doc`
+and `.xls` files and other binary files pass untouched.
 
 ![A .env attached to a chat, held, and attached as a redacted copy](docs/media/ext-files.gif)
 

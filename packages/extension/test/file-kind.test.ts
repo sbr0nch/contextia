@@ -29,10 +29,17 @@ describe('classifyFile', () => {
   })
 
   it('knows binary files by name, whatever the type says', () => {
-    const names = ['photo.png', 'scan.JPG', 'report.pdf', 'deck.pptx', 'sheet.xlsx', 'letter.docx', 'notes.rtf',
+    const names = ['photo.png', 'scan.JPG', 'report.pdf', 'old.ppt', 'old.xls', 'old.doc', 'notes.rtf',
       'archive.zip', 'backup.tar.gz', 'app.exe', 'lib.so', 'model.safetensors', 'font.woff2', 'song.mp3',
       'clip.mp4', 'data.sqlite', 'store.p12', 'cert.der', 'Main.class', 'module.wasm', 'image.svg']
     for (const n of names) expect(classifyFile(n, 'text/plain'), n).toBe('binary')
+  })
+
+  it('knows Word, Excel, PowerPoint and OpenDocument files, which are read as the text in them', () => {
+    for (const n of ['deck.pptx', 'sheet.xlsx', 'letter.docx', 'macro.xlsm', 'notes.odt', 'calc.ods', 'show.odp']) {
+      expect(classifyFile(n, 'text/plain'), n).toBe('office')
+    }
+    expect(classifyFile('download', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')).toBe('office')
   })
 
   it('asks the name before the type: browsers mislabel text files', () => {

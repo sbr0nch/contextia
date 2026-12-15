@@ -40,12 +40,13 @@ your organization add, such as Microsoft 365 Copilot) and scans it locally
 for credential patterns. This processing happens entirely in your browser, in
 memory. The text you type is never transmitted anywhere by Contextia.
 
-When you attach a text file on one of those sites (by picking it, dropping it or
-pasting it), the extension reads the file in your browser, before the site
-receives it, and scans it the same way. If you choose "Attach a redacted copy",
-the copy is made in your browser too. Contextia never sends the file or its
-contents anywhere; what reaches the site is what you chose to attach. Images,
-PDFs and other binary files are not read.
+When you attach a text file, or a Word, Excel, PowerPoint or OpenDocument file,
+on one of those sites (by picking it, dropping it or pasting it), the extension
+reads the file in your browser, before the site receives it, and scans it the
+same way. If you choose "Attach a redacted copy", the copy is made in your
+browser too. Contextia never sends the file or its contents anywhere; what
+reaches the site is what you chose to attach. Images, PDFs and other binary
+files are not read.
 
 On first install the extension opens a local welcome page, part of the
 extension, where you can try the detection on text you type. It loads nothing

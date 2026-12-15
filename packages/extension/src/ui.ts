@@ -2,7 +2,7 @@ import type { Finding, NameHint } from '@sbr0nch/contextia-engine'
 import type { Composer } from './composer.js'
 import type { Mode } from './storage.js'
 import type { FileDialog } from './file-guard.js'
-import { FILE_CAP, formatSize, secretsPhrase, type Choice } from './file-plan.js'
+import { secretsPhrase, tooLarge, type Choice } from './file-plan.js'
 import { mask } from './mask.js'
 import { markNode } from './brand.js'
 import { alignSpan } from './align.js'
@@ -366,7 +366,7 @@ export class Hud {
       }
       for (const u of d.unchecked) {
         const line = el('p', 'cx-file')
-        const why = u.reason === 'too-large' ? `is larger than ${formatSize(FILE_CAP)} and was not checked` : 'could not be read and was not checked'
+        const why = u.reason === 'too-large' ? `is ${tooLarge([u])} and was not checked` : 'could not be read and was not checked'
         const text = el('span')
         text.append(el('span', 'cx-file-name', u.name), document.createTextNode(` ${why}: ${d.block ? 'it is not attached' : 'it is attached as it is'}.`))
         line.append(el('span', 'cx-sev warning'), text)
