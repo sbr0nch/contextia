@@ -854,22 +854,57 @@ var dbConnectionString = {
 
 // packages/engine/src/detectors/jwt.ts
 var RE10 = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
+function payloadOf(token) {
+  const raw = fromBase64(token.split(".")[1] ?? "");
+  if (raw === null) return null;
+  try {
+    const v = JSON.parse(raw);
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+function liveJwt(token, now = Date.now()) {
+  const p = payloadOf(token);
+  if (p === null) return false;
+  if (typeof p["exp"] === "number" && p["exp"] * 1e3 < now) return false;
+  return p["role"] !== "anon";
+}
+function scanJwts(text) {
+  if (!text.includes("eyJ")) return [];
+  const out = [];
+  for (const m of text.matchAll(RE10)) {
+    if (liveJwt(m[0])) out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+  }
+  return out;
+}
+var H = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+var SIG = "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
 var jwt = {
   id: "jwt",
   label: "JSON Web Token",
   severity: "warning",
-  defaultEnabled: false,
-  scan: (text) => matchAll(RE10, text),
+  defaultEnabled: true,
+  scan: scanJwts,
   fixtures: {
     positives: [
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
-      "eyJ" + "a".repeat(10) + ".eyJ" + "b".repeat(10) + "." + "c".repeat(20),
-      "token=eyJ0eXAiOiJKV1QifZ.eyJ1c2VyIjoiam9obiJ9.sig12345signature"
+      `${H}.eyJzdWIiOiIxMjM0NTY3ODkwIn0.${SIG}`,
+      "token=eyJ0eXAiOiJKV1QifZ.eyJ1c2VyIjoiam9obiJ9.sig12345signature",
+      // exp in 2100
+      `Authorization: Bearer ${H}.eyJzdWIiOiJ1NDIiLCJleHAiOjQxMDI0NDQ4MDB9.${SIG}`,
+      // Supabase's service_role key opens the whole database
+      `${H}.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFiY2RlZmdoaWprbG1ub3AiLCJyb2xlIjoic2VydmljZV9yb2xlIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjIwMTUwMDAwMDB9.${SIG}`
     ],
     negatives: [
       "eyJonlyonesegment",
       "not.a.jwt",
-      "a normal sentence with dots. like this. one."
+      "a normal sentence with dots. like this. one.",
+      // the shape, with no JSON inside
+      "eyJ" + "a".repeat(10) + ".eyJ" + "b".repeat(10) + "." + "c".repeat(20),
+      // expired in 2020
+      `${H}.eyJzdWIiOiJ1NDIiLCJleHAiOjE2MDAwMDAwMDB9.${SIG}`,
+      // Supabase's anon key, public by design
+      `${H}.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFiY2RlZmdoaWprbG1ub3AiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjoyMDE1MDAwMDAwfQ.${SIG}`
     ]
   }
 };
@@ -958,6 +993,10 @@ var WORD2 = /[A-Za-z0-9_]/;
 var isLocal = (c) => c !== void 0 && LOCAL.test(c);
 var isWord2 = (c) => c !== void 0 && WORD2.test(c);
 var boundaryAt = (text, p) => isWord2(text[p - 1]) !== isWord2(text[p]);
+function inUrlUserinfo(text, start) {
+  const scheme = text.lastIndexOf("://", start);
+  return scheme !== -1 && start - scheme <= 300 && !/[\s/?#]/.test(text.slice(scheme + 3, start));
+}
 function scanEmails(text) {
   const out = [];
   let from = 0;
@@ -973,7 +1012,7 @@ function scanEmails(text) {
       continue;
     }
     const end = at + 1 + m[0].length;
-    out.push({ start, end, match: text.slice(start, end) });
+    if (!inUrlUserinfo(text, start)) out.push({ start, end, match: text.slice(start, end) });
     from = end;
   }
   return out;
@@ -986,9 +1025,11 @@ var email = {
   rationale: "An email address is personal data (PII); redact it if the recipient should not see it.",
   scan: scanEmails,
   fixtures: {
-    positives: ["john.doe@example.com", "a_b+c@mail.co.uk", "user@sub.domain.org"],
+    positives: ["john.doe@example.com", "a_b+c@mail.co.uk", "user@sub.domain.org", "https://example.com/contact?to=anna@example.com"],
     negatives: [
       "not an email address",
+      "https://0f3a9c1b7e2d4a5f0f3a9c1b7e2d4a5f@o123456.ingest.sentry.io/7654321",
+      "postgres://admin:s3cret@db.example.com/app",
       "@handle-without-local-part",
       "a@b"
       // no top-level domain
@@ -1346,7 +1387,10 @@ function vendor(spec) {
     scan(text) {
       const out = [];
       if (spec.always !== void 0 && text.includes(spec.always.hint)) {
-        for (const m of text.matchAll(spec.always.re)) out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+        for (const m of text.matchAll(spec.always.re)) {
+          if (spec.always.check !== void 0 && !spec.always.check(m[0])) continue;
+          out.push({ start: m.index, end: m.index + m[0].length, match: m[0] });
+        }
       }
       const always = out.slice();
       if (spec.names.test(text)) {
@@ -1366,14 +1410,25 @@ function vendor(spec) {
 }
 var rep = (s, n) => s.repeat(n);
 var MIXED40 = rep("Zk3pQ9wLx7", 4);
+var AZURE_AD_SECRET = /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~-])/g;
+var randomTail = (v) => {
+  const tail = v.slice(v.indexOf("Q~") + 2);
+  return /[a-z]/.test(tail) && /[A-Z]/.test(tail) && /\d/.test(tail) && new Set(tail).size >= 12;
+};
 var azureAdClientSecret = vendor({
   id: "azure_ad_client_secret",
   label: "Azure AD (Entra ID) client secret",
-  token: /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~-])/g,
+  always: { re: AZURE_AD_SECRET, hint: "Q~", check: randomTail },
+  token: AZURE_AD_SECRET,
   names: /client[ _.-]?secret|azure|entra|\baad\b|tenant|app[ _.-]?registration|\bmsal\b/i,
   fixtures: {
-    positives: [`AZURE_CLIENT_SECRET=abc8Q~${rep("Zk3p.Q9wL_", 3)}x7R`, `client secret: x.Y7Q~${rep("Zk3pQ9wLx7", 3)}a`],
-    negatives: [`abc8Q~${rep("Zk3pQ9wLx7", 3)}x7Rt`, `AZURE_CLIENT_SECRET=abc8Q~short`, "a client secret is required"]
+    positives: [
+      `AZURE_CLIENT_SECRET=abc8Q~${rep("Zk3p.Q9wL_", 3)}x7R`,
+      `client secret: x.Y7Q~${rep("Zk3pQ9wLx7", 3)}a`,
+      `abc8Q~${rep("Zk3pQ9wLx7", 3)}x7Rt`,
+      `AZURE_CLIENT_SECRET=abc8Q~${"a".repeat(34)}`
+    ],
+    negatives: [`AZURE_CLIENT_SECRET=abc8Q~short`, "a client secret is required", `abc8Q~${"a".repeat(34)}`, `C:\\PROGRA~1\\Microsoft`]
   }
 });
 var elevenlabsKey = vendor({
