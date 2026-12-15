@@ -855,11 +855,10 @@ var dbConnectionString = {
 // packages/engine/src/detectors/jwt.ts
 var RE10 = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
 function payloadOf(token) {
-  const raw = fromBase64(token.split(".")[1] ?? "");
+  const raw = fromBase64(token.split(".")[1]);
   if (raw === null) return null;
   try {
-    const v = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? v : null;
+    return JSON.parse(raw);
   } catch {
     return null;
   }
