@@ -224,13 +224,15 @@ for the same checks in other tools.
 
 ## What it detects
 
-136 detectors, 109 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
+147 detectors, 109 on by default (`contextia list` prints them): AWS, GitHub, GitLab, Stripe, Slack, OpenAI, Anthropic,
 Google, Azure, Twilio, SendGrid, Figma, Atlassian, Terraform Cloud, Dropbox, Vercel, Okta and
 more, plus PEM private keys, `.env` secrets, session cookies, wallet recovery phrases, database
 connection strings and JWTs. Personal data (emails, phone numbers from Switzerland, Liechtenstein,
 Germany, Austria and Italy, IBANs, card numbers, street addresses, public IP addresses, Swiss AHV
 and UID numbers with their check digits, identity and tax numbers from Italy, Spain, France,
-Germany, the UK, the US and India) is one switch away: `--personal` in the terminal, "Personal
+Germany, Austria, the Netherlands, Belgium, Poland, Sweden, Finland, Norway, Ireland, Portugal,
+the UK (National Insurance and NHS numbers), the US and India, each with its check digit) is one
+switch away: `--personal` in the terminal, "Personal
 data" in the extension. Add your own values/patterns to always redact.
 
 In the extension, what is found can be replaced with numbered placeholders that say what was
